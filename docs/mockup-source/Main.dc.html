@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>가족 달력 홈</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #ffffff; color: #191c33; font-family: 'IBM Plex Sans KR', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; display: flex; flex-direction: column">
+
+<div style="background: #2f3fc4; color: #ffffff; padding: 30px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 2px">
+<h1 style="margin: 0 6px 0 4px; font-size: 32px; line-height: 44px; font-weight: 700">{{monthName}}</h1>
+<span style="font-size: 15px; color: #d9defc; flex-grow: 1">{{year}}</span>
+<button aria-label="이전 달" onClick="{{prev}}" style="width: 44px; height: 44px; border: 0; background: transparent; color: #ffffff; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<button aria-label="다음 달" onClick="{{next}}" style="width: 44px; height: 44px; border: 0; background: transparent; color: #ffffff; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<button aria-label="휴대폰 달력 가져오기" onClick="{{openImport}}" style="width: 44px; height: 44px; border: 0; border-radius: 14px; background: #4555d6; color: #ffffff; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"></rect><path d="M12 7v7M9 11.5l3 3 3-3"></path></svg></button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; gap: 6px">
+<sc-for list="{{members}}" as="m" hint-placeholder-count="4">
+<button aria-pressed="{{m.on}}" onClick="{{m.toggle}}" style="width: 54px; padding: 0; border: 0; background: transparent; color: #ffffff; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px">
+<span style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; background: {{m.bg}}; color: {{m.fg}}; border: 3px solid {{m.ring}}">{{m.initial}}</span>
+<span style="font-size: 13px; line-height: 18px; font-weight: {{m.weight}}">{{m.alias}}</span>
+</button>
+</sc-for>
+</div>
+<button aria-pressed="{{allOn}}" onClick="{{toggleAll}}" style="height: 48px; padding: 0 16px; border: 2px solid #ffffff; border-radius: 24px; background: {{allBg}}; color: {{allFg}}; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap">가족 일정</button>
+</div>
+</div>
+
+<div style="padding: 8px 10px 0">
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: 12px; line-height: 20px; text-align: center; color: #565b78">
+<span style="color: #c4264f">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span style="color: #2f3fc4">토</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); height: 340px">
+<sc-for list="{{cells}}" as="c" hint-placeholder-count="35">
+<button aria-label="{{c.label}}" onClick="{{c.pick}}" style="min-width: 0; padding: 3px 1px 0; border: 0; border-top: 1px solid #e6e8f2; border-radius: 0; background: {{c.bg}}; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: stretch; gap: 2px; overflow: hidden">
+<span style="align-self: center; min-width: 22px; height: 22px; border-radius: 11px; font-size: 13px; line-height: 22px; text-align: center; font-weight: {{c.weight}}; color: {{c.color}}; background: {{c.dot}}">{{c.day}}</span>
+<sc-for list="{{c.pills}}" as="p" hint-placeholder-count="1">
+<span style="display: block; height: 15px; padding: 0 3px; border-radius: 4px; font-size: 10px; line-height: 15px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; background: {{p.bg}}; color: {{p.fg}}">{{p.title}}</span>
+</sc-for>
+</button>
+</sc-for>
+</div>
+</div>
+
+<div style="flex: 1 1 0; min-height: 0; background: #f1f2f8; padding: 14px 16px 0; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 700">{{selLabel}}</h2>
+<span style="font-size: 13px; color: #565b78">{{viewing}}</span>
+</div>
+<div style="flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 84px">
+<sc-for list="{{agenda}}" as="e" hint-placeholder-count="2">
+<button onClick="{{e.open}}" style="flex: none; min-height: 60px; padding: 9px 12px; border: 0; border-radius: 14px; background: #ffffff; color: inherit; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 12px">
+<span style="flex: none; width: 34px; height: 34px; border-radius: 50%; background: {{e.solid}}; color: #ffffff; font-size: 13px; line-height: 34px; font-weight: 700; text-align: center">{{e.initial}}</span>
+<span style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-size: 16px; line-height: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{e.title}}</span>
+<span style="font-size: 13px; line-height: 18px; color: #565b78">{{e.meta}}</span>
+</span>
+<sc-if value="{{e.isShared}}" hint-placeholder-val="{{false}}">
+<span style="flex: none; padding: 0 9px; border-radius: 12px; background: #e7e9fb; color: #2f3fc4; font-size: 12px; line-height: 24px; font-weight: 600">공유됨</span>
+</sc-if>
+</button>
+</sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}">
+<p style="margin: 14px 0; font-size: 15px; color: #565b78">일정이 없어요. + 버튼으로 추가해 보세요.</p>
+</sc-if>
+</div>
+</div>
+
+<button aria-label="새 일정" onClick="{{openAdd}}" style="position: absolute; right: 18px; bottom: 22px; width: 60px; height: 60px; border: 0; border-radius: 20px; background: #ffc93c; color: #191c33; cursor: pointer; box-shadow: 0 6px 16px rgba(25,28,51,.25)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+
+<sc-if value="{{hasSheet}}" hint-placeholder-val="{{false}}">
+<div style="position: absolute; inset: 0; background: rgba(18,21,48,.55); display: flex; flex-direction: column; justify-content: flex-end">
+<button aria-label="닫기" onClick="{{close}}" style="flex: 1 1 0; border: 0; background: transparent; cursor: pointer"></button>
+<div style="background: #ffffff; border-radius: 26px 26px 0 0; padding: 16px 20px 26px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<h2 style="margin: 0; font-size: 22px; line-height: 30px; font-weight: 700">{{sheetTitle}}</h2>
+<button aria-label="닫기" onClick="{{close}}" style="width: 44px; height: 44px; margin-right: -10px; border: 0; background: transparent; color: #191c33; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+
+<sc-if value="{{isAdd}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="ev-title" style="font-size: 13px; font-weight: 600; color: #565b78">일정 이름</label>
+<input id="ev-title" type="text" value="{{fTitle}}" onChange="{{setTitle}}" placeholder="예: 할머니 생신 식사" style="box-sizing: border-box; width: 100%; height: 50px; padding: 0 14px; border: 1px solid #8b90ad; border-radius: 12px; background: #ffffff; color: #191c33; font: inherit; font-size: 17px">
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="ev-date" style="font-size: 13px; font-weight: 600; color: #565b78">날짜</label>
+<input id="ev-date" type="date" value="{{fDate}}" onChange="{{setDate}}" style="box-sizing: border-box; width: 100%; height: 50px; padding: 0 12px; border: 1px solid #8b90ad; border-radius: 12px; background: #ffffff; color: #191c33; font: inherit; font-size: 16px">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="ev-time" style="font-size: 13px; font-weight: 600; color: #565b78">시작 시간</label>
+<input id="ev-time" type="time" value="{{fTime}}" onChange="{{setTime}}" style="box-sizing: border-box; width: 100%; height: 50px; padding: 0 10px; border: 1px solid #8b90ad; border-radius: 12px; background: #ffffff; color: #191c33; font: inherit; font-size: 16px">
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isDetail}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 14px; background: {{dTint}}">
+<span style="font-size: 17px; line-height: 24px; font-weight: 600">{{dWhen}}</span>
+<span style="font-size: 14px; line-height: 20px; color: #434863">{{dOwner}}</span>
+</div>
+</sc-if>
+
+<sc-if value="{{showShare}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; font-weight: 600; color: #565b78">함께 볼 가족</span>
+<div style="display: flex; gap: 8px">
+<sc-for list="{{shareList}}" as="s" hint-placeholder-count="3">
+<button aria-pressed="{{s.on}}" onClick="{{s.toggle}}" style="flex: 1 1 0; height: 48px; border: 2px solid {{s.solid}}; border-radius: 14px; background: {{s.bg}}; color: {{s.fg}}; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">{{s.alias}}</button>
+</sc-for>
+</div>
+<span style="font-size: 13px; line-height: 18px; color: #565b78">{{shareHint}}</span>
+</div>
+</sc-if>
+
+<sc-if value="{{isAdd}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<label for="ev-phone" style="min-height: 44px; display: flex; align-items: center; justify-content: space-between; font-size: 16px; cursor: pointer">휴대폰 기본 달력에도 저장<input id="ev-phone" type="checkbox" checked="{{fPhone}}" onChange="{{setPhone}}" style="width: 24px; height: 24px; accent-color: #2f3fc4"></label>
+<button onClick="{{save}}" style="height: 54px; border: 0; border-radius: 16px; background: #2f3fc4; color: #ffffff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer">{{saveLabel}}</button>
+</div>
+</sc-if>
+
+<sc-if value="{{isDetail}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; gap: 10px">
+<sc-if value="{{mine}}" hint-placeholder-val="{{true}}">
+<button onClick="{{remove}}" style="flex: 1 1 0; height: 54px; border: 1px solid #c4264f; border-radius: 16px; background: #ffffff; color: #b01f45; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer">삭제</button>
+</sc-if>
+<button onClick="{{link}}" style="flex: 2 1 0; height: 54px; border: 0; border-radius: 16px; background: #2f3fc4; color: #ffffff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer">링크로 보내기</button>
+</div>
+</sc-if>
+
+<sc-if value="{{isImport}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<p style="margin: 0; font-size: 15px; line-height: 22px; color: #434863">가져올 달력을 고르세요. 가져온 일정은 처음엔 나에게만 보여요.</p>
+<div style="display: flex; flex-direction: column">
+<sc-for list="{{cals}}" as="k" hint-placeholder-count="3">
+<label for="{{k.id}}" style="min-height: 64px; border-top: 1px solid #e6e8f2; display: flex; align-items: center; gap: 12px; cursor: pointer">
+<span style="flex: none; width: 14px; height: 14px; border-radius: 5px; background: {{k.color}}"></span>
+<span style="flex: 1 1 0; display: flex; flex-direction: column"><span style="font-size: 17px; line-height: 24px; font-weight: 600">{{k.name}}</span><span style="font-size: 13px; line-height: 18px; color: #565b78">{{k.sub}}</span></span>
+<input id="{{k.id}}" type="checkbox" checked="{{k.on}}" onChange="{{k.toggle}}" style="width: 24px; height: 24px; accent-color: #2f3fc4">
+</label>
+</sc-for>
+</div>
+<button onClick="{{finishImport}}" style="height: 54px; border: 0; border-radius: 16px; background: #2f3fc4; color: #ffffff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer">{{importLabel}}</button>
+</div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{toast}}" hint-placeholder-val="{{false}}">
+<div role="status" style="position: absolute; left: 20px; right: 92px; bottom: 28px; padding: 13px 16px; border-radius: 14px; background: #191c33; color: #ffffff; font-size: 15px; line-height: 21px">{{toast}}</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["home","family","add","import","detail"],"default":"home"},"$preview":{"width":390,"height":844}}'>
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const PEOPLE = [
+  { id: 'me', alias: '나', initial: '나', solid: '#2f3fc4', tint: '#dfe3fb', text: '#2331a0' },
+  { id: 'mom', alias: '엄마', initial: '엄', solid: '#b8285a', tint: '#fbdce7', text: '#8f1a43' },
+  { id: 'dad', alias: '아빠', initial: '아', solid: '#0b7068', tint: '#cfeeea', text: '#07544e' },
+  { id: 'jiwoo', alias: '지우', initial: '지', solid: '#a84a08', tint: '#ffe3c9', text: '#823703' }
+];
+const CALS = [
+  { id: 'personal', name: '개인', sub: '휴대폰 기본 달력', color: '#2f3fc4' },
+  { id: 'work', name: '회사', sub: '연결된 구글 계정', color: '#0b7068' },
+  { id: 'birthday', name: '생일', sub: '연락처 생일', color: '#b8285a' }
+];
+const HOLIDAY = { '2026-12-25': 1, '2027-01-01': 1 };
+const pad = (n) => String(n).padStart(2, '0');
+const E = (id, owner, date, time, title, cal, shared) => ({ id, owner, date, time, title, cal, shared: shared || [] });
+const EVENTS = [
+  E(1, 'me', '2026-12-03', '19:00', '헬스 PT', 'personal'),
+  E(2, 'me', '2026-12-08', '10:00', '팀 회의', 'work'),
+  E(3, 'me', '2026-12-11', '18:30', '송년회', 'work', ['mom']),
+  E(4, 'me', '2026-12-15', '10:00', '팀 회의', 'work'),
+  E(5, 'me', '2026-12-18', '', '친구 생일', 'birthday'),
+  E(6, 'me', '2026-12-22', '10:00', '팀 회의', 'work'),
+  E(7, 'me', '2026-12-22', '19:30', '치과 예약', 'personal'),
+  E(8, 'me', '2026-12-25', '18:00', '가족 저녁', 'personal', ['mom', 'dad', 'jiwoo']),
+  E(9, 'mom', '2026-12-04', '11:00', '요가'),
+  E(10, 'mom', '2026-12-14', '09:30', '병원 검진'),
+  E(11, 'mom', '2026-12-22', '14:00', '장보기'),
+  E(12, 'mom', '2026-12-28', '12:00', '동창 모임'),
+  E(13, 'dad', '2026-12-06', '07:00', '등산'),
+  E(14, 'dad', '2026-12-17', '', '부산 출장'),
+  E(15, 'dad', '2026-12-22', '20:00', '차 정비 찾기'),
+  E(16, 'dad', '2026-12-31', '23:00', '해돋이 출발', null, ['me', 'mom', 'jiwoo']),
+  E(17, 'jiwoo', '2026-12-09', '09:00', '기말시험'),
+  E(18, 'jiwoo', '2026-12-19', '13:00', '공연 연습'),
+  E(19, 'jiwoo', '2026-12-23', '18:00', '공연', null, ['me', 'mom', 'dad'])
+];
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const s = props.start ?? 'home';
+    this.state = {
+      y: 2026, m: 12, sel: '2026-12-22', on: { me: true }, events: EVENTS, cal: { personal: true, work: true, birthday: true },
+      sheet: null, evId: null, toast: '', fTitle: '', fDate: '2026-12-22', fTime: '18:00', fShare: {}, fPhone: true
+    };
+    if (s === 'family') this.state.on = { me: true, mom: true, dad: true, jiwoo: true };
+    if (s === 'add') Object.assign(this.state, { sheet: 'add', fTitle: '할머니 생신 식사', fDate: '2026-12-27', fTime: '12:30', fShare: { mom: true, dad: true } });
+    if (s === 'import') this.state.sheet = 'import';
+    if (s === 'detail') Object.assign(this.state, { sheet: 'detail', evId: 8, sel: '2026-12-25' });
+  }
+  componentWillUnmount() { clearTimeout(this.t); }
+  say(toast) {
+    clearTimeout(this.t);
+    this.setState({ toast });
+    this.t = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+  move(d) {
+    const x = new Date(this.state.y, this.state.m - 1 + d, 1);
+    this.setState({ y: x.getFullYear(), m: x.getMonth() + 1, sel: x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-01' });
+  }
+  name(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return m + '월 ' + d + '일 ' + WD[new Date(y, m - 1, d).getDay()] + '요일';
+  }
+  renderVals() {
+    const S = this.state;
+    const who = (id) => PEOPLE.find((p) => p.id === id);
+    const visible = S.events
+      .filter((e) => (S.on[e.owner] || (S.on.me && e.shared.includes('me'))) && (!e.cal || S.cal[e.cal]))
+      .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    const allOn = PEOPLE.every((p) => S.on[p.id]);
+    const first = new Date(S.y, S.m - 1, 1).getDay();
+    const days = new Date(S.y, S.m, 0).getDate();
+    const cells = Array.from({ length: Math.ceil((first + days) / 7) * 7 }, (_, i) => {
+      const x = new Date(S.y, S.m - 1, i - first + 1);
+      const iso = x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate());
+      const out = x.getMonth() + 1 !== S.m;
+      const evs = visible.filter((e) => e.date === iso);
+      const pills = evs.slice(0, evs.length > 2 ? 1 : 2).map((e) => ({ title: e.title, bg: who(e.owner).tint, fg: who(e.owner).text }));
+      if (evs.length > 2) pills.push({ title: '+' + (evs.length - 1) + '개', bg: '#e6e8f2', fg: '#434863' });
+      const today = iso === '2026-12-22';
+      const red = i % 7 === 0 || HOLIDAY[iso];
+      return {
+        day: x.getDate(), pills, label: this.name(iso) + ', 일정 ' + evs.length + '개',
+        bg: iso === S.sel ? '#eceefb' : '#ffffff', dot: today ? '#2f3fc4' : 'transparent', weight: today ? 700 : 500,
+        color: today ? '#ffffff' : out ? '#6d7290' : red ? '#c4264f' : i % 7 === 6 ? '#2f3fc4' : '#191c33',
+        pick: () => this.setState({ sel: iso, y: x.getFullYear(), m: x.getMonth() + 1 })
+      };
+    });
+    const agenda = visible.filter((e) => e.date === S.sel).map((e) => ({
+      title: e.title, solid: who(e.owner).solid, initial: who(e.owner).initial, isShared: e.shared.length > 0,
+      meta: (e.time || '하루 종일') + ' · ' + who(e.owner).alias, open: () => this.setState({ sheet: 'detail', evId: e.id, toast: '' })
+    }));
+    const ev = S.events.find((e) => e.id === S.evId);
+    const isDetail = S.sheet === 'detail' && !!ev;
+    const isAdd = S.sheet === 'add';
+    const mine = !!ev && ev.owner === 'me';
+    const has = (id) => (isAdd ? !!S.fShare[id] : !!ev && ev.shared.includes(id));
+    const shareList = PEOPLE.filter((p) => p.id !== 'me').map((p) => ({
+      alias: p.alias, on: has(p.id), solid: p.solid, bg: has(p.id) ? p.solid : '#ffffff', fg: has(p.id) ? '#ffffff' : p.text,
+      toggle: () => isAdd
+        ? this.setState({ fShare: { ...S.fShare, [p.id]: !S.fShare[p.id] } })
+        : this.setState({ events: S.events.map((e) => e.id !== ev.id ? e : { ...e, shared: has(p.id) ? e.shared.filter((z) => z !== p.id) : [...e.shared, p.id] }) })
+    }));
+    const names = shareList.filter((s) => s.on).map((s) => s.alias);
+    const nCal = CALS.filter((k) => S.cal[k.id]).length;
+    const shown = PEOPLE.filter((p) => S.on[p.id]).map((p) => p.alias);
+    return {
+      year: S.y + '년', monthName: S.m + '월', prev: () => this.move(-1), next: () => this.move(1),
+      members: PEOPLE.map((p) => ({
+        ...p, on: !!S.on[p.id], bg: S.on[p.id] ? p.tint : '#4555d6', fg: S.on[p.id] ? p.text : '#ffffff', ring: S.on[p.id] ? '#ffc93c' : '#4555d6',
+        weight: S.on[p.id] ? 700 : 400, toggle: () => this.setState({ on: { ...S.on, [p.id]: !S.on[p.id] } })
+      })),
+      allOn, allBg: allOn ? '#ffffff' : 'transparent', allFg: allOn ? '#2331a0' : '#ffffff',
+      toggleAll: () => this.setState({ on: allOn ? { me: true } : { me: true, mom: true, dad: true, jiwoo: true } }),
+      cells, agenda, empty: agenda.length === 0, selLabel: this.name(S.sel),
+      viewing: allOn ? '가족 모두' : shown.length === 1 && S.on.me ? '내 일정만' : shown.join(', ') || '선택 없음',
+      hasSheet: isAdd || isDetail || S.sheet === 'import', isAdd, isDetail, isImport: S.sheet === 'import',
+      sheetTitle: isAdd ? '새 일정' : isDetail ? ev.title : '휴대폰 달력 가져오기',
+      close: () => this.setState({ sheet: null }),
+      openAdd: () => this.setState({ sheet: 'add', toast: '', fTitle: '', fDate: S.sel, fTime: '18:00', fShare: {} }),
+      openImport: () => this.setState({ sheet: 'import', toast: '' }),
+      fTitle: S.fTitle, fDate: S.fDate, fTime: S.fTime, fPhone: S.fPhone,
+      setTitle: (e) => this.setState({ fTitle: e.target.value }), setDate: (e) => this.setState({ fDate: e.target.value }),
+      setTime: (e) => this.setState({ fTime: e.target.value }), setPhone: (e) => this.setState({ fPhone: e.target.checked }),
+      showShare: isAdd || (isDetail && mine), shareList,
+      shareHint: names.length ? names.join(', ') + '에게 보여요.' : '아무도 고르지 않으면 나만 볼 수 있어요.',
+      saveLabel: names.length ? '저장하고 공유' : '저장',
+      save: () => {
+        const date = S.fDate || S.sel;
+        const [y, m] = date.split('-').map(Number);
+        const item = E(Date.now(), 'me', date, S.fTime, S.fTitle.trim() || '새 일정', null, Object.keys(S.fShare).filter((k) => S.fShare[k]));
+        this.setState({ events: [...S.events, item], sheet: null, sel: date, y, m, on: { ...S.on, me: true } });
+        this.say(names.length ? names.join(', ') + '에게 공유했어요' : '일정을 저장했어요');
+      },
+      mine, dTint: ev ? who(ev.owner).tint : '#ffffff', dWhen: ev ? this.name(ev.date) + ' ' + (ev.time || '하루 종일') : '',
+      dOwner: ev ? who(ev.owner).alias + (mine ? '의 일정' : '님이 등록한 일정') : '',
+      remove: () => { this.setState({ events: S.events.filter((e) => e.id !== S.evId), sheet: null }); this.say('일정을 삭제했어요'); },
+      link: () => { this.setState({ sheet: null }); this.say('공유 링크를 만들었어요'); },
+      cals: CALS.map((k) => ({
+        ...k, id: 'cal-' + k.id, on: !!S.cal[k.id], sub: k.sub + ' · 일정 ' + S.events.filter((e) => e.cal === k.id).length + '개',
+        toggle: () => this.setState({ cal: { ...S.cal, [k.id]: !S.cal[k.id] } })
+      })),
+      importLabel: nCal ? '달력 ' + nCal + '개 가져오기' : '가져오지 않기',
+      finishImport: () => { this.setState({ sheet: null }); this.say(nCal ? '달력 ' + nCal + '개를 연결했어요' : '연결한 달력이 없어요'); },
+      toast: S.toast
+    };
+  }
+}
+</script>
+</body>
+</html>
