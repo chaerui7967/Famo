@@ -157,7 +157,7 @@ flutter_launcher_icons:
 
 ## 9. 개발 순서
 
-- [ ] 0단계: 개발 환경, git, 빈 앱을 아이폰과 Android 에뮬레이터에 설치
+- [x] 0단계: 개발 환경, git, 빈 앱을 아이폰과 Android 에뮬레이터에 설치
 - [ ] 1단계: 기본 달력 읽기·쓰기 실험. 반복·종일 일정과 중복 확인
 - [ ] 2단계: 홈 화면, 가져오기, 휴대폰 저장
 - [ ] 3단계: 새 일정, 수정, 삭제
@@ -169,7 +169,15 @@ flutter_launcher_icons:
 시험용 갤럭시가 없어 평소에는 Android 에뮬레이터로 확인한다. 에뮬레이터로는 삼성 달력, 삼성의 앱 설치 차단,
 절전 중 알림을 확인할 수 없으므로 **1단계 끝과 5단계 배포 전에 가족의 갤럭시를 빌려 확인한다.**
 
-아이폰 7은 iOS 15까지만 지원하고, 앱의 최소 버전도 iOS 15.0이다. iOS 17부터 달력 권한 방식이 다르므로 iOS 확인은 아이폰 7과 13에서 모두 한다.
+iOS 확인은 먼저 시험용 아이폰 7(iOS 15.8.7)로 하고, 메인 아이폰 13은 나중에 설치한다. 달력 권한 방식이 iOS 17부터 다르므로 배포 전에 13에서도 꼭 확인한다.
+
+아이폰 7 설치 방법: Xcode 27은 iOS 17 미만 실기기를 지원하지 않으므로 Xcode 26.6(`/Applications/Xcode-26.6.app`)을 함께 쓴다. `flutter install`이 실패하면 Homebrew의 `ios-deploy`로 넣는다.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode-26.6.app/Contents/Developer
+flutter build ios --release
+ios-deploy --bundle build/ios/iphoneos/Runner.app --no-wifi --id <아이폰 UDID>
+```
 
 ## 10. 여러 AI가 같이 작업하는 규칙
 
@@ -190,4 +198,4 @@ flutter_launcher_icons:
 | 2026-12-22 | Claude | 목업, E2 아이콘, 명세 작성 |
 | 2026-12-22 | Claude | 아이폰 1대와 가족 갤럭시 기준으로 로그인, 알림, 설치 방법 반영 |
 | 2026-12-22 | Claude | 사용자 답변 반영(앱 이름, 초대 코드, 가족 수정 허용, 글로 보내기, 최대 10명). 주인을 구성원 ID로 변경, 공유 해제 감지와 반복 일정 규칙 추가, 달력 실험을 1단계로 이동 |
-| 2026-12-22 | Claude | 0단계: Flutter 프로젝트와 아이콘 생성, Android 에뮬레이터 실행과 iOS 서명 없는 빌드 확인. 아이폰 실제 설치는 남음 |
+| 2026-12-22 | Claude | 0단계: Flutter 프로젝트와 아이콘 생성, Android 에뮬레이터 실행과 iOS 서명 없는 빌드 확인. 아이폰 7에 설치하고 사용자가 실행 확인 |
