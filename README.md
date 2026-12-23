@@ -12,7 +12,11 @@
 |---|---|---|
 | <img src="docs/preview/detail.png" width="240" alt="시간, 장소, 메모와 삭제, 수정, 글로 보내기 버튼"> | <img src="docs/preview/import.png" width="240" alt="가져올 휴대폰 달력을 고르는 창"> | <img src="docs/preview/month_picker.png" width="240" alt="연도와 1~12월을 고르는 창"> |
 
-이미지 속 이름과 일정은 모두 예시다.
+| 가족 추가 | 가족 만들기 | 초대 코드 |
+|---|---|---|
+| <img src="docs/preview/family_start.png" width="240" alt="가족 만들기, 초대 코드로 들어가기, 휴대폰 다시 연결하기 중에서 고르는 창"> | <img src="docs/preview/family_create.png" width="240" alt="가족 이름과 내 이름을 적는 창"> | <img src="docs/preview/family_invite.png" width="240" alt="구성원 목록과 초대 코드, 복사와 보내기 버튼"> |
+
+이미지 속 이름, 일정, 코드는 모두 예시다.
 
 ## 브라우저로 미리보기
 
@@ -31,7 +35,8 @@
 4. 끌 때는 터미널에서 `q`를 누른다.
 
 - 저장한 일정은 브라우저에 남는다. 처음 상태로 되돌리려면 브라우저에서 이 주소의 사이트 데이터를 지운다.
-- 휴대폰 달력은 가짜 데이터다. 실제 달력 연동과 공유 창은 휴대폰에서 확인한다.
+- 처음에는 혼자 쓰는 상태로 열린다. 예시 가족과 일정을 보려면 `가족 추가` → `초대 코드로 들어가기`에서 아무 글자나 10자리를 적는다. `AAAAA-AAAAA`는 틀린 코드로 처리한다.
+- 가족 서버와 휴대폰 달력은 가짜 데이터다. 실제 달력 연동과 공유 창은 휴대폰에서 확인한다.
 - `--web-hostname 127.0.0.1`을 빼면 같은 네트워크의 다른 기기에서도 접속할 수 있게 열린다.
 - 포트를 이미 쓰고 있다는 오류가 나면 `47831`을 다른 번호로 바꾼다.
 
@@ -42,6 +47,22 @@ flutter pub get
 flutter emulators --launch famo_api36   # 에뮬레이터 이름은 PC마다 다르다. flutter emulators로 확인한다
 flutter run
 ```
+
+가족 기능을 쓰려면 서버 주소가 필요하다. 서버를 만드는 방법은 [supabase/README.md](supabase/README.md)에 있다.
+프로젝트 폴더에 `.env.json`을 만들고 실행하거나 빌드할 때 함께 넣는다. 이 파일은 git에 올라가지 않는다.
+
+```json
+{
+  "SUPABASE_URL": "https://<프로젝트>.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "<Publishable key>"
+}
+```
+
+```sh
+flutter run --dart-define-from-file=.env.json
+```
+
+넣지 않아도 혼자 쓰는 기능은 모두 되고, `가족 추가`를 누르면 서버를 연결하지 않았다고 나온다.
 
 갤럭시에 설치할 파일만 만들 때는 `flutter build apk --debug`를 실행한다.
 결과는 `build/app/outputs/flutter-apk/app-debug.apk`에 생긴다.

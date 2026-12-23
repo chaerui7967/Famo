@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
@@ -19,10 +20,18 @@ Future<T?> showFamoSheet<T>(BuildContext context, WidgetBuilder builder) =>
     );
 
 class SheetBody extends StatelessWidget {
-  const SheetBody({super.key, required this.title, required this.children});
+  const SheetBody({
+    super.key,
+    required this.title,
+    required this.children,
+    this.onClose,
+  });
 
   final String title;
   final List<Widget> children;
+
+  /// 닫기 버튼. 정하지 않으면 뒤로 가기와 같다.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +61,7 @@ class SheetBody extends StatelessWidget {
               ),
               IconButton(
                 tooltip: '닫기',
-                onPressed: () => Navigator.pop(context),
+                onPressed: onClose ?? () => Navigator.maybePop(context),
                 icon: const Icon(Icons.close),
               ),
             ],
@@ -83,6 +92,84 @@ class SheetLabel extends StatelessWidget {
         color: FamoColors.subText,
       ),
     ),
+  );
+}
+
+class SheetText extends StatelessWidget {
+  const SheetText(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: const TextStyle(
+      fontSize: 15,
+      height: 22 / 15,
+      color: FamoColors.moreText,
+    ),
+  );
+}
+
+OutlineInputBorder fieldBorder(Color color, double width) => OutlineInputBorder(
+  borderRadius: BorderRadius.circular(12),
+  borderSide: BorderSide(color: color, width: width),
+);
+
+class SheetTextField extends StatelessWidget {
+  const SheetTextField({
+    super.key,
+    required this.label,
+    required this.hint,
+    required this.controller,
+    this.multiline = false,
+    this.maxLength,
+    this.code = false,
+  });
+
+  final String label;
+  final String hint;
+  final TextEditingController controller;
+  final bool multiline;
+  final int? maxLength;
+
+  /// 초대 코드처럼 대문자로 적는 칸.
+  final bool code;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ExcludeSemantics(child: SheetLabel(label)),
+      Semantics(
+        label: label,
+        child: TextField(
+          key: ValueKey('input-$label'),
+          controller: controller,
+          minLines: multiline ? 2 : 1,
+          maxLines: multiline ? 5 : 1,
+          textInputAction: multiline
+              ? TextInputAction.newline
+              : TextInputAction.done,
+          autocorrect: !code,
+          enableSuggestions: !code,
+          textCapitalization: code
+              ? TextCapitalization.characters
+              : TextCapitalization.none,
+          inputFormatters: [
+            if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
+          ],
+          style: const TextStyle(fontSize: 17),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: FamoColors.outsideMonth),
+            contentPadding: const EdgeInsets.all(14),
+            enabledBorder: fieldBorder(FamoColors.fieldBorder, 1),
+            focusedBorder: fieldBorder(FamoColors.primary, 2),
+          ),
+        ),
+      ),
+    ],
   );
 }
 

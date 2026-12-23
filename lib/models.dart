@@ -6,6 +6,8 @@ class Member {
     required this.id,
     required this.alias,
     required this.colorIndex,
+    this.name = '',
+    this.isOwner = false,
   });
 
   final String id;
@@ -14,9 +16,46 @@ class Member {
   final String alias;
   final int colorIndex;
 
+  /// 본인이 정한 이름.
+  final String name;
+
+  /// 가족을 만든 사람. 초대 코드를 만들 수 있다.
+  final bool isOwner;
+
   String get initial =>
       alias.isEmpty ? '?' : String.fromCharCode(alias.runes.first);
   MemberColor get color => memberColors[colorIndex % memberColors.length];
+}
+
+const maxFamilyMembers = 10;
+
+class Family {
+  const Family({
+    required this.id,
+    required this.name,
+    required this.myId,
+    required this.members,
+  });
+
+  /// 아직 가족에 들어가지 않고 혼자 쓰는 상태.
+  static const solo = Family(
+    id: '',
+    name: '',
+    myId: soloId,
+    members: [Member(id: soloId, alias: '나', colorIndex: 0)],
+  );
+
+  /// 혼자 쓸 때 만든 일정의 주인. 가족에 들어가면 내 구성원 id로 바꾼다.
+  static const soloId = 'me';
+
+  final String id;
+  final String name;
+  final String myId;
+
+  /// 나를 포함하고, 내가 맨 앞이다.
+  final List<Member> members;
+
+  bool get isSolo => id.isEmpty;
 }
 
 class CalendarEvent {

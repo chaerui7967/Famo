@@ -2,16 +2,19 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../data/calendar_sync.dart';
 import '../data/event_store.dart';
+import '../data/family_server.dart';
 import '../data/phone_calendar.dart';
 import '../dates.dart';
 import '../event/event_detail_sheet.dart';
 import '../event/event_form_sheet.dart';
 import '../event/import_sheet.dart';
+import '../family/family_manage_sheet.dart';
+import '../family/family_start_sheet.dart';
 import '../models.dart';
+import '../share.dart';
 import '../theme.dart';
 import 'home_header.dart';
 import 'month_grid.dart';
@@ -20,17 +23,20 @@ import 'month_picker.dart';
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
-    required this.myId,
-    required this.members,
+    required this.family,
     required this.store,
     required this.phone,
+    this.server,
     this.today,
   });
 
-  final String myId;
-  final List<Member> members;
+  /// 처음 보여줄 가족. 그 뒤로는 화면이 직접 갱신한다.
+  final Family family;
   final EventStore store;
   final PhoneCalendar phone;
+
+  /// 서버를 연결하지 않은 앱이면 null.
+  final FamilyServer? server;
 
   /// 테스트에서 날짜를 고정할 때만 넣는다.
   final DateTime? today;
@@ -41,14 +47,16 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late DateTime _selected = _today;
-  late Set<String> _shown = {widget.myId};
+  late Family _family = widget.family;
+  late Set<String> _shown = {_family.myId};
 
   late final StreamSubscription<List<CalendarEvent>> _subscription;
   late final AppLifecycleListener _lifecycle;
-  late final _sync = CalendarSync(
+
+  CalendarSync get _sync => CalendarSync(
     phone: widget.phone,
     store: widget.store,
-    myId: widget.myId,
+    myId: _family.myId,
   );
 
   /// 아직 읽는 중이면 null.
@@ -68,9 +76,59 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _loadFailed = true);
       },
     );
-    // 앱을 열 때와 다시 앞으로 가져올 때 휴대폰 달력을 읽는다.
-    _lifecycle = AppLifecycleListener(onResume: _refreshPhone);
-    _refreshPhone();
+    // 앱을 열 때와 다시 앞으로 가져올 때 가족과 휴대폰 달력을 읽는다.
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    // 휴대폰 달력은 바로 읽히므로 인터넷을 기다리지 않게 먼저 읽는다.
+    await _refreshPhone();
+    if (mounted) await _refreshFamily();
+  }
+
+  /// 새로 들어온 가족이나 바뀐 이름을 받아 온다.
+  Future<void> _refreshFamily() async {
+    try {
+      final family = await widget.server?.fetch();
+      if (family != null && mounted) await _useFamily(family);
+    } catch (error) {
+      // 인터넷이 없으면 저장해 둔 가족을 그대로 쓴다.
+      debugPrint('가족 새로고침 실패: $error');
+    }
+  }
+
+  Future<void> _useFamily(Family family) async {
+    await widget.store.saveFamily(family);
+    if (!mounted) return;
+    setState(() {
+      final sameMe = family.myId == _family.myId;
+      _family = family;
+      // 가족에 처음 들어가면 내 일정만 켠 상태로 시작한다.
+      _shown = sameMe
+          ? _shown.intersection({for (final m in family.members) m.id})
+          : {family.myId};
+    });
+  }
+
+  Future<void> _openFamily() async {
+    if (_family.isSolo) {
+      final joined = await showFamilyStartSheet(context, widget.server);
+      if (joined == null) return;
+      if (!await _write(() => _useFamily(joined)) || !mounted) return;
+      _say('${joined.name} 가족이 됐어요');
+      // 가족을 만든 직후에는 바로 초대할 수 있게 이어서 연다.
+      if (joined.members.length > 1) return;
+    }
+    await showFamilyManageSheet(
+      context,
+      family: _family,
+      server: widget.server,
+      refresh: () async {
+        await _refreshFamily();
+        return _family;
+      },
+    );
   }
 
   Future<void> _refreshPhone() async {
@@ -102,7 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   DateTime get _today => dateOnly(widget.today ?? DateTime.now());
-  bool get _allOn => widget.members.every((m) => _shown.contains(m.id));
+  bool get _allOn => _family.members.every((m) => _shown.contains(m.id));
 
   void _moveMonth(int delta) => setState(
     () => _selected = DateTime(_selected.year, _selected.month + delta),
@@ -122,13 +180,13 @@ class _HomeScreenState extends State<HomeScreen> {
   });
 
   void _toggleAll() => setState(() {
-    _shown = _allOn ? {widget.myId} : {for (final m in widget.members) m.id};
+    _shown = _allOn ? {_family.myId} : {for (final m in _family.members) m.id};
   });
 
   String get _viewingLabel {
-    if (_shown.length == 1 && _shown.contains(widget.myId)) return '내 일정만';
+    if (_shown.length == 1 && _shown.contains(_family.myId)) return '내 일정만';
     if (_allOn) return '가족 모두';
-    final names = aliasesOf(widget.members, _shown);
+    final names = aliasesOf(_family.members, _shown);
     return names.isEmpty ? '선택 없음' : names;
   }
 
@@ -136,17 +194,17 @@ class _HomeScreenState extends State<HomeScreen> {
     final event = await showNewEventSheet(
       context,
       date: _selected,
-      myId: widget.myId,
-      members: widget.members,
+      myId: _family.myId,
+      members: _family.members,
     );
     if (event == null) return;
     if (!await _write(() => widget.store.saveEvent(event)) || !mounted) return;
     // 방금 만든 일정이 바로 보이게 그 날짜로 옮기고 내 일정을 켠다.
     setState(() {
       _selected = dateOnly(event.start);
-      _shown = {..._shown, widget.myId};
+      _shown = {..._shown, _family.myId};
     });
-    final names = aliasesOf(widget.members, event.sharedWith);
+    final names = aliasesOf(_family.members, event.sharedWith);
     _say(names.isEmpty ? '일정을 저장했어요' : '$names에게 공유했어요');
   }
 
@@ -155,8 +213,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final action = await showEventDetailSheet(
       context,
       event: event,
-      myId: widget.myId,
-      members: widget.members,
+      myId: _family.myId,
+      members: _family.members,
       onChanged: (e) {
         event = e;
         unawaited(_write(() => widget.store.setShares(e.id, e.sharedWith)));
@@ -179,14 +237,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         _say('일정을 삭제했어요');
       case EventAction.send:
-        final box = context.findRenderObject()! as RenderBox;
-        await SharePlus.instance.share(
-          ShareParams(
-            text: event.shareText,
-            // iOS는 공유 창이 나올 위치가 없으면 실패할 수 있다.
-            sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
-          ),
-        );
+        await shareText(context, event.shareText);
     }
   }
 
@@ -204,12 +255,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final membersById = {for (final m in widget.members) m.id: m};
+    final membersById = {for (final m in _family.members) m.id: m};
     final cells = monthCells(_selected);
     final byDay = <DateTime, List<CalendarEvent>>{};
     for (final e in visibleEvents(
       _events ?? const [],
-      myId: widget.myId,
+      myId: _family.myId,
       shownMemberIds: _shown,
     )) {
       // 여러 날에 걸친 일정은 화면에 보이는 날마다 넣는다.
@@ -248,7 +299,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             HomeHeader(
               month: _selected,
-              members: widget.members,
+              members: _family.members,
               shownMemberIds: _shown,
               allOn: _allOn,
               onMoveMonth: _moveMonth,
@@ -256,6 +307,8 @@ class _HomeScreenState extends State<HomeScreen> {
               onToggleMember: _toggleMember,
               onToggleAll: _toggleAll,
               onImport: _openImport,
+              isSolo: _family.isSolo,
+              onFamily: _openFamily,
             ),
             MonthGrid(
               month: _selected,

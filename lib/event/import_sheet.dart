@@ -130,7 +130,7 @@ class _ImportSheetState extends State<ImportSheet> {
   );
 
   List<Widget> _message(String text, String button, VoidCallback onPressed) => [
-    _Paragraph(text),
+    SheetText(text),
     const SizedBox(height: 20),
     FilledButton(
       onPressed: onPressed,
@@ -152,7 +152,7 @@ class _ImportSheetState extends State<ImportSheet> {
       button = dropping ? '연결 모두 풀기' : '가져오지 않기';
     }
     return [
-      const _Paragraph('가져올 달력을 고르세요. 가져온 일정은 처음엔 나에게만 보여요.'),
+      const SheetText('가져올 달력을 고르세요. 가져온 일정은 처음엔 나에게만 보여요.'),
       const SizedBox(height: 14),
       for (final c in _choices) ...[
         const Divider(height: 1, color: FamoColors.divider),
@@ -199,9 +199,7 @@ class _ImportSheetState extends State<ImportSheet> {
       ],
       const SizedBox(height: 8),
       if (dropping) ...[
-        const _Paragraph(
-          '체크를 푼 달력의 일정은 famo에서 사라지고 공유도 풀려요. 휴대폰 달력에는 그대로 있어요.',
-        ),
+        const SheetText('체크를 푼 달력의 일정은 famo에서 사라지고 공유도 풀려요. 휴대폰 달력에는 그대로 있어요.'),
         const SizedBox(height: 12),
       ],
       if (_saveFailed) ...[
@@ -218,20 +216,4 @@ class _ImportSheetState extends State<ImportSheet> {
       ),
     ];
   }
-}
-
-class _Paragraph extends StatelessWidget {
-  const _Paragraph(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: const TextStyle(
-      fontSize: 15,
-      height: 22 / 15,
-      color: FamoColors.moreText,
-    ),
-  );
 }

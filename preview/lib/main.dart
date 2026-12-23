@@ -1,7 +1,9 @@
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:famo/data/database.dart';
+import 'package:famo/data/family_server.dart';
 import 'package:famo/data/phone_calendar.dart';
 import 'package:famo/main.dart';
+import 'package:famo/models.dart';
 import 'package:famo/sample_data.dart';
 import 'package:famo/theme.dart';
 import 'package:flutter/services.dart';
@@ -78,6 +80,65 @@ class PreviewPhone implements PhoneCalendar {
   ];
 }
 
+/// 서버 흉내. 아무 코드 10자리로 들어가면 예시 가족이 되고, AAAAA-AAAAA는 틀린 코드다.
+class PreviewServer implements FamilyServer {
+  PreviewServer(this.store, this.family);
+
+  final AppDatabase store;
+  Family? family;
+
+  Future<void> _wait() => Future.delayed(const Duration(milliseconds: 600));
+
+  @override
+  Future<Family?> fetch() async => family;
+
+  @override
+  Future<Family> create({
+    required String familyName,
+    required String myName,
+  }) async {
+    await _wait();
+    return family = Family(
+      id: 'preview',
+      name: familyName,
+      myId: 'me',
+      members: [
+        Member(
+          id: 'me',
+          alias: '나',
+          name: myName,
+          colorIndex: 0,
+          isOwner: true,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<Family> join(String code, {String? myName}) async {
+    await _wait();
+    if (code.toUpperCase() == 'AAAAAAAAAA') {
+      throw const FamilyException(FamilyError.invalidCode);
+    }
+    for (final event in sampleEvents) {
+      await store.saveEvent(event);
+    }
+    return family = sampleFamily;
+  }
+
+  @override
+  Future<String> createInvite() async {
+    await _wait();
+    return 'FAMXY-23456';
+  }
+
+  @override
+  Future<String> createReconnectCode(String memberId) async {
+    await _wait();
+    return 'RECNN-34567';
+  }
+}
+
 /// 앱 글꼴은 패키지 이름이 붙어 들어오므로 앱이 쓰는 이름으로 다시 등록한다.
 Future<void> _loadFonts() {
   final loader = FontLoader(famoFont);
@@ -92,20 +153,23 @@ Future<void> _loadFonts() {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await _loadFonts();
+  final store = AppDatabase(
+    executor: driftDatabase(
+      name: 'famo',
+      // 두 파일은 pubspec.lock의 sqlite3, drift 버전과 같은 릴리스에서 받았다.
+      web: DriftWebOptions(
+        sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+        driftWorker: Uri.parse('drift_worker.js'),
+      ),
+    ),
+  );
+  final family = await loadFamily(store);
   runApp(
     FamoApp(
       phone: PreviewPhone(),
-      store: AppDatabase(
-        initialEvents: sampleEvents,
-        executor: driftDatabase(
-          name: 'famo',
-          // 두 파일은 pubspec.lock의 sqlite3, drift 버전과 같은 릴리스에서 받았다.
-          web: DriftWebOptions(
-            sqlite3Wasm: Uri.parse('sqlite3.wasm'),
-            driftWorker: Uri.parse('drift_worker.js'),
-          ),
-        ),
-      ),
+      store: store,
+      family: family,
+      server: PreviewServer(store, family.isSolo ? null : family),
     ),
   );
 }

@@ -62,25 +62,42 @@ class Calendars extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Events, EventShares, Calendars])
-class AppDatabase extends _$AppDatabase implements EventStore {
-  /// [initialEvents]는 저장 파일을 처음 만들 때 한 번만 넣는다.
-  AppDatabase({QueryExecutor? executor, this.initialEvents = const []})
-    : super(executor ?? driftDatabase(name: 'famo'));
-
-  final List<CalendarEvent> initialEvents;
+/// 서버에서 받은 가족. 인터넷이 없어도 이름과 색을 보여주려고 저장한다.
+@DataClassName('FamilyRow')
+class Families extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get myMemberId => text()();
 
   @override
-  int get schemaVersion => 2;
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('MemberRow')
+class Members extends Table {
+  TextColumn get id => text()();
+
+  /// 화면에 보일 순서.
+  IntColumn get position => integer()();
+  TextColumn get alias => text()();
+  TextColumn get name => text()();
+  IntColumn get colorIndex => integer()();
+  BoolColumn get isOwner => boolean()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [Events, EventShares, Calendars, Families, Members])
+class AppDatabase extends _$AppDatabase implements EventStore {
+  AppDatabase({QueryExecutor? executor})
+    : super(executor ?? driftDatabase(name: 'famo'));
+
+  @override
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) async {
-      await m.createAll();
-      for (final e in initialEvents) {
-        await _write(e);
-      }
-    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(calendars);
@@ -89,6 +106,13 @@ class AppDatabase extends _$AppDatabase implements EventStore {
         await m.addColumn(events, events.calendarId);
         await m.addColumn(events, events.deviceEventId);
         await m.addColumn(events, events.occurrenceStart);
+      }
+      if (from < 3) {
+        await m.createTable(families);
+        await m.createTable(members);
+        // 개발 중에 넣어 둔 예시 일정을 지운다.
+        await eventShares.deleteWhere((s) => s.eventId.like('sample-%'));
+        await events.deleteWhere((e) => e.id.like('sample-%'));
       }
     },
   );
@@ -124,6 +148,60 @@ class AppDatabase extends _$AppDatabase implements EventStore {
       EventsCompanion(deletedAt: Value(now), updatedAt: Value(now)),
     );
   }
+
+  @override
+  Future<Family?> loadFamily() async {
+    final family = await select(families).getSingleOrNull();
+    if (family == null) return null;
+    final rows = await (select(
+      members,
+    )..orderBy([(m) => OrderingTerm(expression: m.position)])).get();
+    return Family(
+      id: family.id,
+      name: family.name,
+      myId: family.myMemberId,
+      members: [
+        for (final m in rows)
+          Member(
+            id: m.id,
+            alias: m.alias,
+            name: m.name,
+            colorIndex: m.colorIndex,
+            isOwner: m.isOwner,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> saveFamily(Family family) => transaction(() async {
+    await families.deleteAll();
+    await members.deleteAll();
+    await into(families).insert(
+      FamiliesCompanion.insert(
+        id: family.id,
+        name: family.name,
+        myMemberId: family.myId,
+      ),
+    );
+    for (final (position, m) in family.members.indexed) {
+      await into(members).insert(
+        MembersCompanion.insert(
+          id: m.id,
+          position: position,
+          alias: m.alias,
+          name: m.name,
+          colorIndex: m.colorIndex,
+          isOwner: m.isOwner,
+        ),
+      );
+    }
+    await (update(events)..where((e) => e.ownerId.equals(Family.soloId))).write(
+      EventsCompanion(ownerId: Value(family.myId)),
+    );
+    await (update(calendars)..where((c) => c.ownerId.equals(Family.soloId)))
+        .write(CalendarsCompanion(ownerId: Value(family.myId)));
+  });
 
   @override
   Future<void> setShares(String eventId, Set<String> memberIds) =>

@@ -1,6 +1,7 @@
 import 'package:famo/event/event_form_sheet.dart';
 import 'package:famo/main.dart';
 import 'package:famo/models.dart';
+import 'package:famo/sample_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +18,7 @@ Future<void> _openFromHome(WidgetTester tester) async {
   _size(tester, const Size(390, 844));
   await tester.pumpWidget(
     FamoApp(
+      family: sampleFamily,
       store: MemoryEventStore.sample(),
       phone: FakePhoneCalendar(),
       today: DateTime(2026, 12, 22),
@@ -117,6 +119,7 @@ void main() {
     final store = MemoryEventStore.sample()..failWrites = true;
     await tester.pumpWidget(
       FamoApp(
+        family: sampleFamily,
         store: store,
         phone: FakePhoneCalendar(),
         today: DateTime(2026, 12, 22),

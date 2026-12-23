@@ -1,15 +1,18 @@
 import 'models.dart';
 
-// 화면 확인용 예시(목업과 같은 내용). 저장 파일을 처음 만들 때 한 번 들어간다.
+// 미리보기와 테스트에서만 쓰는 예시(목업과 같은 내용). 실제 앱에는 들어가지 않는다.
 
-const sampleMyId = 'me';
-
-const sampleMembers = [
-  Member(id: 'me', alias: '나', colorIndex: 0),
-  Member(id: 'mom', alias: '엄마', colorIndex: 1),
-  Member(id: 'dad', alias: '아빠', colorIndex: 2),
-  Member(id: 'jiwoo', alias: '지우', colorIndex: 3),
-];
+const sampleFamily = Family(
+  id: 'sample',
+  name: '우리집',
+  myId: 'me',
+  members: [
+    Member(id: 'me', alias: '나', name: '채리', colorIndex: 0, isOwner: true),
+    Member(id: 'mom', alias: '엄마', colorIndex: 1),
+    Member(id: 'dad', alias: '아빠', colorIndex: 2),
+    Member(id: 'jiwoo', alias: '지우', colorIndex: 3),
+  ],
+);
 
 final sampleEvents = [
   _event('me', 3, '헬스 PT', 19),

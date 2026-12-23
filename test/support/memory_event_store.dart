@@ -46,6 +46,26 @@ class MemoryEventStore implements EventStore {
   Future<void> deleteEvent(String id) async =>
       _change(() => _events.remove(id));
 
+  Family? family;
+
+  @override
+  Future<Family?> loadFamily() async => family;
+
+  @override
+  Future<void> saveFamily(Family value) async => _change(() {
+    family = value;
+    for (final e in [..._events.values]) {
+      if (e.ownerId != Family.soloId) continue;
+      _events[e.id] = CalendarEvent(
+        id: e.id,
+        ownerId: value.myId,
+        title: e.title,
+        start: e.start,
+        end: e.end,
+      );
+    }
+  });
+
   @override
   Future<Set<String>> connectedCalendarIds() async => connected;
 

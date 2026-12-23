@@ -2,6 +2,7 @@ import 'package:famo/dates.dart';
 import 'package:famo/home/home_screen.dart';
 import 'package:famo/main.dart';
 import 'package:famo/models.dart';
+import 'package:famo/sample_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,6 +22,7 @@ Future<void> _open(
   await tester.pumpWidget(
     app ??
         FamoApp(
+          family: sampleFamily,
           store: MemoryEventStore.sample(),
           phone: FakePhoneCalendar(),
           today: _today,
@@ -107,12 +109,16 @@ void main() {
       size: const Size(360, 640),
       app: MaterialApp(
         home: HomeScreen(
-          myId: '0',
           today: day,
-          members: [
-            for (var i = 0; i < 10; i++)
-              Member(id: '$i', alias: '긴이름가족$i', colorIndex: i),
-          ],
+          family: Family(
+            id: 'f',
+            name: '우리집',
+            myId: '0',
+            members: [
+              for (var i = 0; i < 10; i++)
+                Member(id: '$i', alias: '긴이름가족$i', colorIndex: i),
+            ],
+          ),
           phone: FakePhoneCalendar(),
           store: MemoryEventStore([
             for (var i = 0; i < 10; i++)

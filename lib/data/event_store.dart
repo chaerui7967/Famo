@@ -14,6 +14,12 @@ abstract interface class EventStore {
 
   Future<void> deleteEvent(String id);
 
+  /// 마지막으로 저장한 가족. 없으면 null.
+  Future<Family?> loadFamily();
+
+  /// 가족을 저장하고, 혼자 쓸 때 만든 일정을 내 구성원 것으로 바꾼다.
+  Future<void> saveFamily(Family family);
+
   /// 연결한 휴대폰 달력의 id(휴대폰이 준 값).
   Future<Set<String>> connectedCalendarIds();
 

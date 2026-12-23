@@ -3,6 +3,7 @@ import 'package:device_calendar_plus/device_calendar_plus.dart'
 import 'package:famo/data/calendar_sync.dart';
 import 'package:famo/data/phone_calendar.dart';
 import 'package:famo/main.dart';
+import 'package:famo/sample_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -60,7 +61,9 @@ Future<void> _open(
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(FamoApp(store: store, phone: phone, today: _today));
+  await tester.pumpWidget(
+    FamoApp(family: sampleFamily, store: store, phone: phone, today: _today),
+  );
   await tester.pump();
   await _tap(tester, find.byTooltip('휴대폰 달력 가져오기'));
 }

@@ -162,7 +162,11 @@ class _EventFormSheetState extends State<EventFormSheet> {
     return SheetBody(
       title: widget.isNew ? '새 일정' : '일정 수정',
       children: [
-        _TextInput(label: '일정 이름', hint: '예: 할머니 생신 식사', controller: _title),
+        SheetTextField(
+          label: '일정 이름',
+          hint: '예: 할머니 생신 식사',
+          controller: _title,
+        ),
         const SizedBox(height: 14),
         _PickerField(
           label: '날짜',
@@ -200,9 +204,9 @@ class _EventFormSheetState extends State<EventFormSheet> {
           ),
           const SizedBox(height: 14),
         ],
-        _TextInput(label: '장소', hint: '예: 한정식집 2층', controller: _place),
+        SheetTextField(label: '장소', hint: '예: 한정식집 2층', controller: _place),
         const SizedBox(height: 14),
-        _TextInput(
+        SheetTextField(
           label: '메모',
           hint: '예: 케이크 찾아가기',
           controller: _memo,
@@ -242,53 +246,6 @@ class _EventFormSheetState extends State<EventFormSheet> {
   }
 }
 
-OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
-  borderRadius: BorderRadius.circular(12),
-  borderSide: BorderSide(color: color, width: width),
-);
-
-class _TextInput extends StatelessWidget {
-  const _TextInput({
-    required this.label,
-    required this.hint,
-    required this.controller,
-    this.multiline = false,
-  });
-
-  final String label;
-  final String hint;
-  final TextEditingController controller;
-  final bool multiline;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ExcludeSemantics(child: SheetLabel(label)),
-      Semantics(
-        label: label,
-        child: TextField(
-          key: ValueKey('input-$label'),
-          controller: controller,
-          minLines: multiline ? 2 : 1,
-          maxLines: multiline ? 5 : 1,
-          textInputAction: multiline
-              ? TextInputAction.newline
-              : TextInputAction.done,
-          style: const TextStyle(fontSize: 17),
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: const TextStyle(color: FamoColors.outsideMonth),
-            contentPadding: const EdgeInsets.all(14),
-            enabledBorder: _border(FamoColors.fieldBorder, 1),
-            focusedBorder: _border(FamoColors.primary, 2),
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
 class _PickerField extends StatelessWidget {
   const _PickerField({
     required this.label,
@@ -314,7 +271,7 @@ class _PickerField extends StatelessWidget {
         SheetLabel(label),
         Material(
           color: Colors.white,
-          shape: _border(FamoColors.fieldBorder, 1),
+          shape: fieldBorder(FamoColors.fieldBorder, 1),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,

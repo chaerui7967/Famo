@@ -1,0 +1,151 @@
+import 'dart:convert';
+
+import 'package:famo/data/family_server.dart';
+import 'package:famo/data/supabase_family_server.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// 실제 서버 대신 HTTP 요청만 흉내 낸다. 표와 권한은 supabase/tests에서 본다.
+void main() {
+  late List<String> requests;
+  late http.Response Function(http.Request request) rpc;
+
+  http.Response json(Object? body, [int status = 200]) => http.Response.bytes(
+    utf8.encode(jsonEncode(body)),
+    status,
+    headers: {'content-type': 'application/json; charset=utf-8'},
+  );
+  http.Response dbError(String message, [String code = 'P0001']) =>
+      json({'message': message, 'code': code}, 400);
+
+  SupabaseFamilyServer open({bool offline = false}) {
+    Future<http.Response> answer(http.Request request) async {
+      if (offline) throw http.ClientException('no network');
+      final path = request.url.path;
+      requests.add('$path ${request.body}');
+      if (path == '/auth/v1/signup') {
+        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        String part(Object o) =>
+            base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
+        return json({
+          'access_token':
+              '${part({'alg': 'HS256'})}.${part({'exp': now + 3600, 'sub': 'u1'})}.c2ln',
+          'token_type': 'bearer',
+          'expires_in': 3600,
+          'refresh_token': 'r',
+          'user': {
+            'id': 'u1',
+            'aud': 'authenticated',
+            'created_at': '2026-12-23T00:00:00Z',
+            'app_metadata': <String, Object>{},
+            'user_metadata': <String, Object>{},
+            'is_anonymous': true,
+          },
+        });
+      }
+      if (path.startsWith('/rest/v1/rpc/')) return rpc(request);
+      return switch (path) {
+        '/rest/v1/member_logins' => json([
+          {'member_id': 'm2'},
+        ]),
+        '/rest/v1/families' => json({'id': 'f', 'name': '우리집'}),
+        '/rest/v1/members' => json([
+          {
+            'id': 'm3',
+            'display_name': '아빠',
+            'role': 'member',
+            'color_index': 2,
+          },
+          {'id': 'm1', 'display_name': '엄마', 'role': 'owner', 'color_index': 0},
+          {
+            'id': 'm2',
+            'display_name': '채리',
+            'role': 'member',
+            'color_index': 1,
+          },
+        ]),
+        _ => json({'message': 'unexpected $path'}, 404),
+      };
+    }
+
+    final client = SupabaseClient(
+      'http://famo.test',
+      'key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient((request) async {
+        final response = await answer(request);
+        // 실제 응답처럼 어떤 요청의 답인지 넣는다.
+        return http.Response.bytes(
+          response.bodyBytes,
+          response.statusCode,
+          headers: response.headers,
+          request: request,
+        );
+      }),
+    );
+    addTearDown(client.dispose);
+    return SupabaseFamilyServer(client);
+  }
+
+  Matcher fails(FamilyError error) =>
+      throwsA(isA<FamilyException>().having((e) => e.error, 'error', error));
+
+  setUp(() {
+    requests = [];
+    rpc = (_) => json('m2');
+  });
+
+  test('로그인한 적이 없으면 서버에 묻지 않는다', () async {
+    expect(await open().fetch(), isNull);
+    expect(requests, isEmpty);
+  });
+
+  test('들어갈 때 익명으로 로그인하고, 나를 맨 앞에 둔다', () async {
+    final family = await open().join('ABCDE23456', myName: '채리');
+    expect(requests.first, startsWith('/auth/v1/signup'));
+    expect(
+      requests[1],
+      '/rest/v1/rpc/join_family {"code":"ABCDE23456","display_name":"채리"}',
+    );
+    expect((family.name, family.myId), ('우리집', 'm2'));
+    expect(family.members.map((m) => (m.alias, m.name, m.isOwner)), [
+      ('나', '채리', false),
+      ('엄마', '엄마', true),
+      ('아빠', '아빠', false),
+    ]);
+  });
+
+  test('이미 들어간 가족이 있으면 그대로 이어간다', () async {
+    rpc = (_) => dbError('already_joined');
+    final family = await open().create(familyName: '우리집', myName: '채리');
+    expect(family.myId, 'm2');
+  });
+
+  test('코드를 만든다', () async {
+    rpc = (_) => json('ABCDE-23456');
+    final server = open();
+    expect(await server.createInvite(), 'ABCDE-23456');
+    await server.createReconnectCode('m1');
+    expect(requests.last, '/rest/v1/rpc/create_reconnect_code {"member":"m1"}');
+  });
+
+  test('서버 오류를 알아볼 수 있는 오류로 바꾼다', () async {
+    final server = open();
+    for (final (message, code, error) in [
+      ('invalid_code', 'P0001', FamilyError.invalidCode),
+      ('family_full', 'P0001', FamilyError.familyFull),
+      ('not_allowed', 'P0001', FamilyError.notAllowed),
+      ('null value in column', '23502', FamilyError.nameRequired),
+      ('뜻밖의 오류', 'XX000', FamilyError.unknown),
+    ]) {
+      rpc = (_) => dbError(message, code);
+      await expectLater(server.join('ABCDE23456'), fails(error));
+    }
+    await expectLater(
+      open(offline: true).join('ABCDE23456'),
+      fails(FamilyError.offline),
+    );
+  });
+}

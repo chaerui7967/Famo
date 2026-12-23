@@ -99,24 +99,20 @@ void main() {
     await done;
   });
 
-  test('앱을 껐다 켜도 남고, 지운 예시 일정이 다시 생기지 않는다', () async {
+  test('앱을 껐다 켜도 남는다', () async {
     final dir = Directory.systemTemp.createTempSync('famo_test');
     addTearDown(() => dir.deleteSync(recursive: true));
-    AppDatabase open() => AppDatabase(
-      executor: NativeDatabase(File('${dir.path}/famo.sqlite')),
-      initialEvents: [_event('sample-1'), _event('sample-2')],
-    );
+    AppDatabase open() =>
+        AppDatabase(executor: NativeDatabase(File('${dir.path}/famo.sqlite')));
 
     final first = open();
-    expect((await first.watchEvents().first).length, 2);
-    await first.deleteEvent('sample-1');
     await first.saveEvent(_event('mine', sharedWith: {'mom'}));
     await first.close();
 
     final second = open();
     final events = {for (final e in await second.watchEvents().first) e.id: e};
     await second.close();
-    expect(events.keys, {'sample-2', 'mine'});
+    expect(events.keys, {'mine'});
     expect(events['mine']!.sharedWith, {'mom'});
   });
 
@@ -138,6 +134,9 @@ void main() {
           INSERT INTO events VALUES ('old', 'me', '옛 일정', 1, NULL, NULL,
             '2026-12-22', '2026-12-22', 0, NULL);
           INSERT INTO event_shares VALUES ('old', 'mom');
+          INSERT INTO events VALUES ('sample-1', 'mom', '예시', 1, NULL, NULL,
+            '2026-12-22', '2026-12-22', 0, NULL);
+          INSERT INTO event_shares VALUES ('sample-1', 'me');
           PRAGMA user_version = 1;
         '''),
       ),
@@ -146,8 +145,39 @@ void main() {
     final e = (await old.watchEvents().first).single;
     expect((e.title, e.place, e.imported), ('옛 일정', '', false));
     expect(e.sharedWith, {'mom'});
+    expect(await old.select(old.eventShares).get(), hasLength(1));
+    expect(await old.loadFamily(), isNull);
     await old.setConnectedCalendars('me', {'1': '개인'});
     expect(await old.connectedCalendarIds(), {'1'});
+  });
+
+  test('가족에 들어가면 혼자 쓰던 일정과 달력이 내 것으로 이어진다', () async {
+    expect(await db.loadFamily(), isNull);
+    await db.saveEvent(_event('a'));
+    await db.setConnectedCalendars('me', {'1': '개인'});
+    const family = Family(
+      id: 'f',
+      name: '우리집',
+      myId: 'm2',
+      members: [
+        Member(id: 'm2', alias: '나', name: '채리', colorIndex: 1),
+        Member(id: 'm1', alias: '엄마', name: '엄마', colorIndex: 0, isOwner: true),
+      ],
+    );
+    // 새로고침할 때마다 다시 저장해도 같아야 한다.
+    await db.saveFamily(family);
+    await db.saveFamily(family);
+
+    expect((await read()).single.ownerId, 'm2');
+    expect((await db.select(db.calendars).getSingle()).ownerId, 'm2');
+    final loaded = (await db.loadFamily())!;
+    expect((loaded.name, loaded.myId), ('우리집', 'm2'));
+    expect(
+      loaded.members.map(
+        (m) => (m.id, m.alias, m.name, m.colorIndex, m.isOwner),
+      ),
+      [('m2', '나', '채리', 1, false), ('m1', '엄마', '엄마', 0, true)],
+    );
   });
 
   group('휴대폰 달력', () {
