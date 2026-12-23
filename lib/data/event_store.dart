@@ -15,6 +15,12 @@ abstract interface class EventStore {
 
   Future<void> deleteEvent(String id);
 
+  /// 공유받은 [memberIds]에게 확인을 요청한다. 반복 일정이어도 이 회차만이다.
+  Future<void> requestConfirmation(String eventId, Set<String> memberIds);
+
+  /// 공유받은 일정을 내([myId])가 확인했다고 적는다.
+  Future<void> confirmEvent(String eventId, String myId);
+
   /// 마지막으로 저장한 가족. 없으면 null.
   Future<Family?> loadFamily();
 

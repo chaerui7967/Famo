@@ -257,7 +257,13 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     unawaited(_syncEvents());
     final names = aliasesOf(_family.members, event.sharedWith);
-    _say(names.isEmpty ? '일정을 저장했어요' : '$names에게 공유했어요');
+    _say(
+      names.isEmpty
+          ? '일정을 저장했어요'
+          : event.confirmRequested.isEmpty
+          ? '$names에게 공유했어요'
+          : '$names에게 공유하고 확인을 요청했어요',
+    );
   }
 
   Future<void> _openEvent(CalendarEvent opened) async {
@@ -273,7 +279,7 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
     // 공유 대상을 잘못 눌렀다가 되돌릴 수 있게 창을 닫은 뒤에 보낸다.
-    if (action != EventAction.edit && action != EventAction.delete) {
+    if (action == null || action == EventAction.send) {
       unawaited(_syncEvents());
     }
     if (action == null || !mounted) return;
@@ -289,7 +295,11 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         unawaited(_syncEvents());
         setState(() => _selected = dateOnly(edited.start));
-        _say('일정을 수정했어요');
+        final asksAgain =
+            edited.ownerId == _family.myId &&
+            edited.confirmRequested.isNotEmpty &&
+            !edited.samePeriodAs(event);
+        _say(asksAgain ? '일정을 수정했어요. 가족에게 다시 확인받을게요' : '일정을 수정했어요');
       case EventAction.delete:
         if (!await _write(() => widget.store.deleteEvent(event.id)) ||
             !mounted) {
@@ -297,9 +307,49 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         unawaited(_syncEvents());
         _say('일정을 삭제했어요');
+      case EventAction.confirm:
+        if (!await _write(
+              () => widget.store.confirmEvent(event.id, _family.myId),
+            ) ||
+            !mounted) {
+          return;
+        }
+        unawaited(_syncEvents());
+        _say('가족에게 확인했다고 알려 줄게요');
+      case EventAction.requestConfirm:
+        final ids = event.sharedWith.difference(event.confirmRequested);
+        if (!await _write(
+              () => widget.store.requestConfirmation(event.id, ids),
+            ) ||
+            !mounted) {
+          return;
+        }
+        unawaited(_syncEvents());
+        _say('${aliasesOf(_family.members, ids)}에게 확인을 요청했어요');
       case EventAction.send:
         await shareText(context, event.shareText);
     }
+  }
+
+  /// 내가 아직 확인하지 않은 일정. 지난 것은 빼고 가까운 순서로 둔다.
+  /// 놓치지 않게 이름을 꺼 둔 가족의 일정도 넣는다.
+  List<CalendarEvent> get _toConfirm {
+    final memberIds = {for (final m in _family.members) m.id};
+    return [
+      for (final e in _events ?? const <CalendarEvent>[])
+        if (e.waitsFor(_family.myId) &&
+            memberIds.contains(e.ownerId) &&
+            !e.lastDay.isBefore(_today))
+          e,
+    ]..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  Future<void> _openToConfirm(CalendarEvent event) {
+    setState(() {
+      _selected = dateOnly(event.start);
+      _shown = {..._shown, event.ownerId};
+    });
+    return _openEvent(event);
   }
 
   Future<void> _openImport() async {
@@ -335,6 +385,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     final agenda = byDay[_selected] ?? const <CalendarEvent>[];
+    final toConfirm = _toConfirm;
     final emptyMessage = _loadFailed
         ? '일정을 불러오지 못했어요. 앱을 다시 열어 주세요.'
         : _events == null
@@ -415,6 +466,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                     if (_syncFailed) _SyncFailedNote(onRetry: _retrySync),
+                    if (toConfirm.isNotEmpty)
+                      _ToConfirmCard(
+                        event: toConfirm.first,
+                        count: toConfirm.length,
+                        from: membersById[toConfirm.first.ownerId]!,
+                        onTap: () => _openToConfirm(toConfirm.first),
+                      ),
                     const SizedBox(height: 10),
                     Expanded(
                       child: ListView.separated(
@@ -441,6 +499,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 event: agenda[i],
                                 day: _selected,
                                 owner: membersById[agenda[i].ownerId]!,
+                                myId: _family.myId,
                                 onTap: () => _openEvent(agenda[i]),
                               ),
                       ),
@@ -485,18 +544,76 @@ class _SyncFailedNote extends StatelessWidget {
   );
 }
 
+class _ToConfirmCard extends StatelessWidget {
+  const _ToConfirmCard({
+    required this.event,
+    required this.count,
+    required this.from,
+    required this.onTap,
+  });
+
+  /// 가장 가까운 일정.
+  final CalendarEvent event;
+  final int count;
+  final Member from;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Material(
+      color: FamoColors.accent,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              const Icon(Icons.how_to_reg_outlined, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '확인할 일정 $count개 · ${from.alias} · ${event.title}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const Icon(Icons.chevron_right, size: 22),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _AgendaTile extends StatelessWidget {
   const _AgendaTile({
     required this.event,
     required this.day,
     required this.owner,
+    required this.myId,
     required this.onTap,
   });
 
+  final String myId;
   final CalendarEvent event;
   final DateTime day;
   final Member owner;
   final VoidCallback onTap;
+
+  String get _badge {
+    if (event.waitsFor(myId)) return '확인 필요';
+    final asked = event.confirmRequested.length;
+    if (event.ownerId != myId || asked == 0) return '공유됨';
+    return '확인 ${event.confirmed.length}/$asked';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -559,16 +676,20 @@ class _AgendaTile extends StatelessWidget {
                   margin: const EdgeInsets.only(left: 8),
                   padding: const EdgeInsets.symmetric(horizontal: 9),
                   decoration: BoxDecoration(
-                    color: FamoColors.sharedBadge,
+                    color: event.waitsFor(myId)
+                        ? FamoColors.accent
+                        : FamoColors.sharedBadge,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Text(
-                    '공유됨',
+                  child: Text(
+                    _badge,
                     style: TextStyle(
                       fontSize: 12,
                       height: 2,
                       fontWeight: FontWeight.w600,
-                      color: FamoColors.primary,
+                      color: event.waitsFor(myId)
+                          ? FamoColors.text
+                          : FamoColors.primary,
                     ),
                   ),
                 ),

@@ -74,6 +74,8 @@ class CalendarEvent {
     this.place = '',
     this.memo = '',
     this.sharedWith = const {},
+    this.confirmRequested = const {},
+    this.confirmed = const {},
     this.imported = false,
     this.recurring = false,
   });
@@ -93,6 +95,20 @@ class CalendarEvent {
   final String place;
   final String memo;
   final Set<String> sharedWith;
+
+  /// 공유받은 가족 중 확인을 요청받은 사람과 확인한 사람.
+  /// 받은 일정에는 나에 대한 것만 들어 있다.
+  final Set<String> confirmRequested;
+  final Set<String> confirmed;
+
+  /// [myId]가 아직 확인하지 않은 요청이 있는지.
+  bool waitsFor(String myId) =>
+      ownerId != myId &&
+      confirmRequested.contains(myId) &&
+      !confirmed.contains(myId);
+
+  bool samePeriodAs(CalendarEvent other) =>
+      allDay == other.allDay && start == other.start && end == other.end;
 
   /// 휴대폰 달력에서 가져온 일정. 원본이 휴대폰에 있어 앱에서 고치지 않는다.
   final bool imported;
@@ -118,6 +134,8 @@ class CalendarEvent {
     String? place,
     String? memo,
     Set<String>? sharedWith,
+    Set<String>? confirmRequested,
+    Set<String>? confirmed,
   }) => CalendarEvent(
     id: id,
     ownerId: ownerId,
@@ -128,6 +146,13 @@ class CalendarEvent {
     place: place ?? this.place,
     memo: memo ?? this.memo,
     sharedWith: sharedWith ?? this.sharedWith,
+    // 공유를 푼 사람에게는 요청도 없다.
+    confirmRequested: (confirmRequested ?? this.confirmRequested).intersection(
+      sharedWith ?? this.sharedWith,
+    ),
+    confirmed: (confirmed ?? this.confirmed).intersection(
+      sharedWith ?? this.sharedWith,
+    ),
     imported: imported,
     recurring: recurring,
   );

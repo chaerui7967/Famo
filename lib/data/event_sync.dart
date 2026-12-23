@@ -9,6 +9,8 @@ class EventChange {
     required this.revision,
     this.contentChanged = true,
     this.sharesChanged = true,
+    this.requestConfirmation = const {},
+    this.confirm = false,
     this.deleted = false,
     this.seriesId,
     this.occurrenceStart,
@@ -22,6 +24,12 @@ class EventChange {
   /// 둘을 나눠 보내야 공유만 바꿀 때 가족이 고친 내용을 덮어쓰지 않는다.
   final bool contentChanged;
   final bool sharesChanged;
+
+  /// 새로 확인을 요청할 가족. 내 일정에만 있다.
+  final Set<String> requestConfirmation;
+
+  /// 받은 일정을 내가 확인했는지. [event]의 날짜와 시각을 보고 확인한 것이다.
+  final bool confirm;
   final bool deleted;
 
   /// 가져온 반복 일정에만 있다.

@@ -47,6 +47,23 @@ class MemoryEventStore implements EventStore {
   Future<void> deleteEvent(String id) async =>
       _change(() => _events.remove(id));
 
+  @override
+  Future<void> requestConfirmation(
+    String eventId,
+    Set<String> memberIds,
+  ) async => _change(() {
+    final e = _events[eventId]!;
+    _events[eventId] = e.copyWith(
+      confirmRequested: {...e.confirmRequested, ...memberIds},
+    );
+  });
+
+  @override
+  Future<void> confirmEvent(String eventId, String myId) async => _change(() {
+    final e = _events[eventId]!;
+    _events[eventId] = e.copyWith(confirmed: {...e.confirmed, myId});
+  });
+
   Family? family;
 
   @override

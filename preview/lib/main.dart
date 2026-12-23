@@ -140,6 +140,14 @@ class PreviewServer implements FamilyServer {
     return 'RECNN-34567';
   }
 
+  /// 내가 요청한 확인은 다음 동기화부터 가족이 한 명씩 확인한 것으로 한다.
+  Set<String> _confirmOneMore(CalendarEvent e, List<EventChange> changes) {
+    final justSent = changes.any((c) => c.event.id == e.id);
+    final waiting = e.confirmRequested.difference(e.confirmed);
+    if (justSent || waiting.isEmpty) return e.confirmed;
+    return {...e.confirmed, waiting.first};
+  }
+
   /// 저장소에 있는 것을 서버 목록인 것처럼 돌려준다.
   /// 예시 가족이면 두 번째부터 엄마가 새로 공유한 일정이 하나 더 온다.
   @override
@@ -158,8 +166,15 @@ class PreviewServer implements FamilyServer {
       },
       events: [
         for (final e in events)
-          if (!deleted.contains(e.id) && e.id != 'preview-mom') ServerEvent(e),
-        if (family == sampleFamily && ++_syncs > 1)
+          if (!deleted.contains(e.id))
+            ServerEvent(
+              e.ownerId == 'me'
+                  ? e.copyWith(confirmed: _confirmOneMore(e, changes))
+                  : e,
+            ),
+        if (family == sampleFamily &&
+            ++_syncs > 1 &&
+            !events.any((e) => e.id == 'preview-mom'))
           ServerEvent(
             CalendarEvent(
               id: 'preview-mom',
@@ -169,6 +184,7 @@ class PreviewServer implements FamilyServer {
               end: DateTime(2026, 12, 26, 15),
               memo: '방금 엄마가 공유한 것처럼 보이는 예시',
               sharedWith: const {'me'},
+              confirmRequested: const {'me'},
             ),
           ),
       ],

@@ -168,6 +168,7 @@ void main() {
       place: '2층',
       memo: '보험증',
       sharedWith: const {dad},
+      confirmRequested: const {dad},
     );
     final trip = CalendarEvent(
       id: '00000000-0000-4000-8000-0000000000a2',
@@ -184,7 +185,13 @@ void main() {
 
     test('보내는 모양', () {
       expect([
-        changeToJson(EventChange(event: dentist, revision: 1)),
+        changeToJson(
+          EventChange(
+            event: dentist,
+            revision: 1,
+            requestConfirmation: const {dad},
+          ),
+        ),
         changeToJson(
           EventChange(
             event: trip,
@@ -204,7 +211,7 @@ void main() {
       Object fields(CalendarEvent e) => (
         (e.id, e.ownerId, e.title, e.place, e.memo),
         (e.start, e.end, e.allDay, e.imported, e.recurring),
-        e.sharedWith.single,
+        (e.sharedWith.single, e.confirmRequested.length, e.confirmed.length),
       );
       expect(result.events.map((e) => fields(e.event)), [
         fields(dentist),

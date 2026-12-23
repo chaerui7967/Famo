@@ -4,7 +4,7 @@ import '../models.dart';
 import '../theme.dart';
 import 'sheet.dart';
 
-enum EventAction { edit, delete, send }
+enum EventAction { edit, delete, send, confirm, requestConfirm }
 
 /// 일정 상세를 연다. 아래 버튼을 누르면 창을 닫고 그 동작을 돌려준다.
 /// 공유 대상은 누르는 즉시 [onChanged]로 알린다.
@@ -147,6 +147,36 @@ class _EventDetailSheetState extends State<EventDetailSheet> {
           ],
           const SizedBox(height: 16),
         ],
+        if (mine && _event.sharedWith.isNotEmpty) ...[
+          _ConfirmStatus(
+            event: _event,
+            members: widget.members,
+            onRequest: () => Navigator.pop(context, EventAction.requestConfirm),
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (!mine && _event.confirmRequested.contains(widget.myId)) ...[
+          if (_event.waitsFor(widget.myId)) ...[
+            Text(
+              '${owner.alias}의 확인 요청이 있어요. 날짜와 시간을 보고 눌러 주세요.',
+              style: const TextStyle(fontSize: 15, color: FamoColors.moreText),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(context, EventAction.confirm),
+              style: sheetButtonStyle.copyWith(
+                backgroundColor: const WidgetStatePropertyAll(
+                  FamoColors.accent,
+                ),
+                foregroundColor: const WidgetStatePropertyAll(FamoColors.text),
+              ),
+              icon: const Icon(Icons.check),
+              label: const Text('확인했어요'),
+            ),
+          ] else
+            const _ConfirmLine(text: '확인한 일정이에요', done: true),
+          const SizedBox(height: 16),
+        ],
         if (_event.imported && mine) ...[
           const Text(
             '휴대폰 달력에서 가져온 일정이에요. 수정과 삭제는 휴대폰 달력에서 해 주세요.',
@@ -200,6 +230,80 @@ class _EventDetailSheetState extends State<EventDetailSheet> {
       ],
     );
   }
+}
+
+/// 만든 사람에게 누가 확인했는지 보여주고, 아직 묻지 않은 가족에게 요청한다.
+class _ConfirmStatus extends StatelessWidget {
+  const _ConfirmStatus({
+    required this.event,
+    required this.members,
+    required this.onRequest,
+  });
+
+  final CalendarEvent event;
+  final List<Member> members;
+  final VoidCallback onRequest;
+
+  @override
+  Widget build(BuildContext context) {
+    final asked = members.where((m) => event.confirmRequested.contains(m.id));
+    final notAsked = event.sharedWith.difference(event.confirmRequested);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final m in asked)
+          _ConfirmLine(
+            text: event.confirmed.contains(m.id)
+                ? '${m.alias} 확인했어요'
+                : '${m.alias} 아직 확인 전이에요',
+            done: event.confirmed.contains(m.id),
+          ),
+        if (notAsked.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: onRequest,
+            style: sheetButtonStyle,
+            icon: const Icon(Icons.how_to_reg_outlined),
+            label: Text(
+              asked.isEmpty
+                  ? '확인 요청하기'
+                  : '${aliasesOf(members, notAsked)}에게도 확인 요청하기',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        if (notAsked.isNotEmpty && event.recurring) ...[
+          const SizedBox(height: 4),
+          const Text(
+            '확인 요청은 이 날짜에만 적용돼요.',
+            style: TextStyle(fontSize: 13, color: FamoColors.subText),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ConfirmLine extends StatelessWidget {
+  const _ConfirmLine({required this.text, required this.done});
+
+  final String text;
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        Icon(
+          done ? Icons.check_circle : Icons.schedule,
+          size: 20,
+          color: done ? FamoColors.primary : FamoColors.subText,
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, style: const TextStyle(fontSize: 15))),
+      ],
+    ),
+  );
 }
 
 class _Info extends StatelessWidget {

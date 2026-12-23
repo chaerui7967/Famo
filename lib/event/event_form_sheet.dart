@@ -74,6 +74,7 @@ class _EventFormSheetState extends State<EventFormSheet> {
 
   /// 새 일정의 기본은 나만 보기다(HANDOFF 3번).
   late final Set<String> _sharedWith = {...widget.draft.sharedWith};
+  bool _askConfirm = false;
 
   DateTime get _start => _allDay
       ? _date
@@ -153,6 +154,7 @@ class _EventFormSheetState extends State<EventFormSheet> {
         place: _place.text.trim(),
         memo: _memo.text.trim(),
         sharedWith: Set.unmodifiable(_sharedWith),
+        confirmRequested: _askConfirm ? {..._sharedWith} : null,
       ),
     );
   }
@@ -230,6 +232,17 @@ class _EventFormSheetState extends State<EventFormSheet> {
               }),
             ),
             const SizedBox(height: 6),
+            if (_sharedWith.isNotEmpty)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('확인 요청', style: TextStyle(fontSize: 16)),
+                subtitle: const Text(
+                  '가족이 일정을 봤는지 확인받아요.',
+                  style: TextStyle(fontSize: 13),
+                ),
+                value: _askConfirm,
+                onChanged: (on) => setState(() => _askConfirm = on!),
+              ),
           ],
           // TODO: 1단계 달력 연동을 만들면 켤 수 있게 한다.
           const CheckboxListTile(

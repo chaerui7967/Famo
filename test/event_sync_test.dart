@@ -25,7 +25,7 @@ class _Server {
             e
           else if (e.event.sharedWith.contains(me))
             ServerEvent(
-              e.event.copyWith(sharedWith: {me}),
+              e.event.copyWith(sharedWith: {me}), // 확인 상태도 내 것만 남는다
               seriesId: e.seriesId,
               occurrenceStart: e.occurrenceStart,
             ),
@@ -43,15 +43,27 @@ class _Server {
     }
     final old = events[e.id]?.event;
     if (old == null && !mine ||
-        !mine && (old!.imported || !old.sharedWith.contains(me))) {
+        !mine &&
+            (old!.imported && c.contentChanged ||
+                !old.sharedWith.contains(me))) {
       return ChangeStatus.gone;
     }
     final content = old == null || c.contentChanged ? e : old;
     final shares = old == null || mine && c.sharesChanged
         ? e.sharedWith
         : old.sharedWith;
+    final moved = old != null && !content.samePeriodAs(old);
+    final confirmed = {
+      for (final id in old?.confirmed ?? const <String>{})
+        if (!moved || id == me) id,
+      if (c.confirm && content.samePeriodAs(e)) me,
+    };
     events[e.id] = ServerEvent(
-      content.copyWith(sharedWith: shares),
+      content.copyWith(
+        sharedWith: shares,
+        confirmRequested: {...?old?.confirmRequested, ...c.requestConfirmation},
+        confirmed: confirmed,
+      ),
       seriesId: c.seriesId,
       occurrenceStart: c.occurrenceStart,
     );
@@ -260,6 +272,75 @@ void main() {
     expect(await mom.titles(), ['치과']);
   });
 
+  group('확인 요청', () {
+    Future<void> both() async {
+      await mom.sync();
+      await dad.sync();
+    }
+
+    test('공유하면서 요청하고, 확인하면 만든 사람이 안다', () async {
+      await mom.db.saveEvent(
+        event(
+          'a',
+          sharedWith: {'dad', 'kid'},
+        ).copyWith(confirmRequested: {'dad', 'kid'}),
+      );
+      await both();
+      expect((await dad.only()).waitsFor('dad'), isTrue);
+      await dad.db.confirmEvent('a', 'dad');
+      expect((await dad.only()).waitsFor('dad'), isFalse);
+      await dad.sync();
+      await mom.sync();
+      final e = await mom.only();
+      expect(e.confirmRequested, {'dad', 'kid'});
+      expect(e.confirmed, {'dad'});
+
+      await both();
+      expect(mom.connection.sent.last, isEmpty);
+      expect(dad.connection.sent.last, isEmpty);
+    });
+
+    test('나중에 요청해도 가고, 공유 대상을 바꿔도 확인 기록이 남는다', () async {
+      await mom.db.saveEvent(event('a', sharedWith: {'dad'}));
+      await both();
+      expect((await dad.only()).waitsFor('dad'), isFalse);
+      await mom.db.requestConfirmation('a', {'dad'});
+      await both();
+      await dad.db.confirmEvent('a', 'dad');
+      await dad.sync();
+      await mom.db.setShares('a', {'dad', 'kid'});
+      await mom.sync();
+      expect((await mom.only()).confirmed, {'dad'});
+      expect((await mom.only()).confirmRequested, {'dad'});
+    });
+
+    test('시간이 바뀌면 다시 묻고, 바뀌기 전 시간을 본 확인은 버린다', () async {
+      final first = event(
+        'a',
+        sharedWith: {'dad'},
+      ).copyWith(confirmRequested: {'dad'});
+      await mom.db.saveEvent(first);
+      await both();
+      // 아빠가 인터넷 없이 확인하는 동안 엄마가 시간을 옮긴다.
+      await dad.db.confirmEvent('a', 'dad');
+      await mom.db.saveEvent(
+        (await mom.only()).copyWith(end: DateTime(2026, 12, 24, 15)),
+      );
+      await mom.sync();
+      await dad.sync();
+      final e = await dad.only();
+      expect(e.end.hour, 15);
+      expect(e.waitsFor('dad'), isTrue);
+      await mom.sync();
+      expect((await mom.only()).confirmed, isEmpty);
+
+      await dad.db.confirmEvent('a', 'dad');
+      await dad.sync();
+      await mom.sync();
+      expect((await mom.only()).confirmed, {'dad'});
+    });
+  });
+
   group('휴대폰 달력에서 가져온 일정', () {
     final from = DateTime(2026, 9, 22);
     final to = DateTime(2027, 12, 22);
@@ -297,6 +378,22 @@ void main() {
       expect(got, hasLength(2));
       expect(server.events.values.map((e) => e.seriesId).toSet(), hasLength(1));
       expect(server.events.values.first.seriesId, isNotNull);
+    });
+
+    test('가져온 일정도 확인할 수 있고, 요청은 그 회차만이다', () async {
+      await share();
+      await mom.db.requestConfirmation((await mom.events()).first.id, {'dad'});
+      await mom.sync();
+      await dad.sync();
+      final asked = (await dad.events()).where((e) => e.waitsFor('dad'));
+      await dad.db.confirmEvent(asked.single.id, 'dad');
+      await dad.sync();
+      await mom.sync();
+      expect(await dad.titles(), hasLength(2));
+      expect(
+        (await mom.events()).where((e) => e.confirmed.contains('dad')),
+        hasLength(1),
+      );
     });
 
     test('휴대폰에서 바꾸거나 지우면 가족에게도 반영된다', () async {

@@ -401,3 +401,42 @@ test('하나가 잘못돼도 나머지는 저장하고, 가족이 아닌 id는 �
   assert.equal(await statusOf(stranger, change(stranger, [], { id: good.id })), 'failed');
   assert.equal((await sync(mom)).events[0].title, '좋은 일정');
 });
+
+test('확인 요청과 확인을 동기화로 주고받고, 받은 사람은 자기 것만 본다', async () => {
+  const c = change(mom, [dad, kid]);
+  await sync(mom, [{ ...c, request_confirmation: [dad.id, kid.id] }]);
+  const mine = async (who) => {
+    const [e] = (await sync(who)).events;
+    return [e.confirm_requested, e.confirmed];
+  };
+  assert.deepEqual(await mine(dad), [[dad.id], []]);
+  const seen = { ...c, content_changed: false, shares_changed: false, confirm: true };
+  assert.equal(await statusOf(dad, seen), 'saved');
+  assert.deepEqual(await mine(dad), [[dad.id], [dad.id]]);
+  assert.deepEqual(await mine(kid), [[kid.id], []]);
+  assert.deepEqual((await mine(mom))[1], [dad.id]);
+  // 공유받지 않은 사람의 확인과, 받은 사람이 보낸 요청은 통하지 않는다.
+  assert.equal(await statusOf(stranger, seen), 'gone');
+  const other = change(mom, [dad, kid]);
+  await sync(mom, [other]);
+  await sync(dad, [{ ...other, content_changed: false, request_confirmation: [kid.id] }]);
+  assert.deepEqual((await sync(kid)).events.find((e) => e.id === other.id).confirm_requested, []);
+});
+
+test('바뀌기 전 시각을 보고 누른 확인은 인정하지 않는다', async () => {
+  const c = change(mom, [dad]);
+  await sync(mom, [{ ...c, request_confirmation: [dad.id] }]);
+  await sync(mom, [{ ...c, end_date: '2026-12-25' }]);
+  const seen = { ...c, content_changed: false, confirm: true };
+  assert.equal(await statusOf(dad, seen), 'saved');
+  assert.deepEqual((await sync(dad)).events[0].confirmed, []);
+  await sync(dad, [{ ...seen, end_date: '2026-12-25' }]);
+  assert.deepEqual((await sync(dad)).events[0].confirmed, [dad.id]);
+});
+
+test('가져온 일정도 고치지는 못하지만 확인은 할 수 있다', async () => {
+  const c = change(mom, [dad], { imported: true });
+  await sync(mom, [{ ...c, request_confirmation: [dad.id] }]);
+  await sync(dad, [{ ...c, content_changed: false, confirm: true }]);
+  assert.deepEqual((await sync(mom)).events[0].confirmed, [dad.id]);
+});

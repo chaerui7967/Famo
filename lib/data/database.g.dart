@@ -1213,8 +1213,59 @@ class $EventSharesTable extends EventShares
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _confirmRequestedMeta = const VerificationMeta(
+    'confirmRequested',
+  );
   @override
-  List<GeneratedColumn> get $columns => [eventId, memberId];
+  late final GeneratedColumn<bool> confirmRequested = GeneratedColumn<bool>(
+    'confirm_requested',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("confirm_requested" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _confirmedMeta = const VerificationMeta(
+    'confirmed',
+  );
+  @override
+  late final GeneratedColumn<bool> confirmed = GeneratedColumn<bool>(
+    'confirmed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("confirmed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _confirmDirtyMeta = const VerificationMeta(
+    'confirmDirty',
+  );
+  @override
+  late final GeneratedColumn<bool> confirmDirty = GeneratedColumn<bool>(
+    'confirm_dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("confirm_dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    eventId,
+    memberId,
+    confirmRequested,
+    confirmed,
+    confirmDirty,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1243,6 +1294,30 @@ class $EventSharesTable extends EventShares
     } else if (isInserting) {
       context.missing(_memberIdMeta);
     }
+    if (data.containsKey('confirm_requested')) {
+      context.handle(
+        _confirmRequestedMeta,
+        confirmRequested.isAcceptableOrUnknown(
+          data['confirm_requested']!,
+          _confirmRequestedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('confirmed')) {
+      context.handle(
+        _confirmedMeta,
+        confirmed.isAcceptableOrUnknown(data['confirmed']!, _confirmedMeta),
+      );
+    }
+    if (data.containsKey('confirm_dirty')) {
+      context.handle(
+        _confirmDirtyMeta,
+        confirmDirty.isAcceptableOrUnknown(
+          data['confirm_dirty']!,
+          _confirmDirtyMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1260,6 +1335,18 @@ class $EventSharesTable extends EventShares
         DriftSqlType.string,
         data['${effectivePrefix}member_id'],
       )!,
+      confirmRequested: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}confirm_requested'],
+      )!,
+      confirmed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}confirmed'],
+      )!,
+      confirmDirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}confirm_dirty'],
+      )!,
     );
   }
 
@@ -1272,12 +1359,26 @@ class $EventSharesTable extends EventShares
 class EventShare extends DataClass implements Insertable<EventShare> {
   final String eventId;
   final String memberId;
-  const EventShare({required this.eventId, required this.memberId});
+  final bool confirmRequested;
+  final bool confirmed;
+
+  /// 요청이나 확인을 아직 서버에 보내지 않았는지.
+  final bool confirmDirty;
+  const EventShare({
+    required this.eventId,
+    required this.memberId,
+    required this.confirmRequested,
+    required this.confirmed,
+    required this.confirmDirty,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['event_id'] = Variable<String>(eventId);
     map['member_id'] = Variable<String>(memberId);
+    map['confirm_requested'] = Variable<bool>(confirmRequested);
+    map['confirmed'] = Variable<bool>(confirmed);
+    map['confirm_dirty'] = Variable<bool>(confirmDirty);
     return map;
   }
 
@@ -1285,6 +1386,9 @@ class EventShare extends DataClass implements Insertable<EventShare> {
     return EventSharesCompanion(
       eventId: Value(eventId),
       memberId: Value(memberId),
+      confirmRequested: Value(confirmRequested),
+      confirmed: Value(confirmed),
+      confirmDirty: Value(confirmDirty),
     );
   }
 
@@ -1296,6 +1400,9 @@ class EventShare extends DataClass implements Insertable<EventShare> {
     return EventShare(
       eventId: serializer.fromJson<String>(json['eventId']),
       memberId: serializer.fromJson<String>(json['memberId']),
+      confirmRequested: serializer.fromJson<bool>(json['confirmRequested']),
+      confirmed: serializer.fromJson<bool>(json['confirmed']),
+      confirmDirty: serializer.fromJson<bool>(json['confirmDirty']),
     );
   }
   @override
@@ -1304,17 +1411,36 @@ class EventShare extends DataClass implements Insertable<EventShare> {
     return <String, dynamic>{
       'eventId': serializer.toJson<String>(eventId),
       'memberId': serializer.toJson<String>(memberId),
+      'confirmRequested': serializer.toJson<bool>(confirmRequested),
+      'confirmed': serializer.toJson<bool>(confirmed),
+      'confirmDirty': serializer.toJson<bool>(confirmDirty),
     };
   }
 
-  EventShare copyWith({String? eventId, String? memberId}) => EventShare(
+  EventShare copyWith({
+    String? eventId,
+    String? memberId,
+    bool? confirmRequested,
+    bool? confirmed,
+    bool? confirmDirty,
+  }) => EventShare(
     eventId: eventId ?? this.eventId,
     memberId: memberId ?? this.memberId,
+    confirmRequested: confirmRequested ?? this.confirmRequested,
+    confirmed: confirmed ?? this.confirmed,
+    confirmDirty: confirmDirty ?? this.confirmDirty,
   );
   EventShare copyWithCompanion(EventSharesCompanion data) {
     return EventShare(
       eventId: data.eventId.present ? data.eventId.value : this.eventId,
       memberId: data.memberId.present ? data.memberId.value : this.memberId,
+      confirmRequested: data.confirmRequested.present
+          ? data.confirmRequested.value
+          : this.confirmRequested,
+      confirmed: data.confirmed.present ? data.confirmed.value : this.confirmed,
+      confirmDirty: data.confirmDirty.present
+          ? data.confirmDirty.value
+          : this.confirmDirty,
     );
   }
 
@@ -1322,44 +1448,66 @@ class EventShare extends DataClass implements Insertable<EventShare> {
   String toString() {
     return (StringBuffer('EventShare(')
           ..write('eventId: $eventId, ')
-          ..write('memberId: $memberId')
+          ..write('memberId: $memberId, ')
+          ..write('confirmRequested: $confirmRequested, ')
+          ..write('confirmed: $confirmed, ')
+          ..write('confirmDirty: $confirmDirty')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(eventId, memberId);
+  int get hashCode =>
+      Object.hash(eventId, memberId, confirmRequested, confirmed, confirmDirty);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is EventShare &&
           other.eventId == this.eventId &&
-          other.memberId == this.memberId);
+          other.memberId == this.memberId &&
+          other.confirmRequested == this.confirmRequested &&
+          other.confirmed == this.confirmed &&
+          other.confirmDirty == this.confirmDirty);
 }
 
 class EventSharesCompanion extends UpdateCompanion<EventShare> {
   final Value<String> eventId;
   final Value<String> memberId;
+  final Value<bool> confirmRequested;
+  final Value<bool> confirmed;
+  final Value<bool> confirmDirty;
   final Value<int> rowid;
   const EventSharesCompanion({
     this.eventId = const Value.absent(),
     this.memberId = const Value.absent(),
+    this.confirmRequested = const Value.absent(),
+    this.confirmed = const Value.absent(),
+    this.confirmDirty = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   EventSharesCompanion.insert({
     required String eventId,
     required String memberId,
+    this.confirmRequested = const Value.absent(),
+    this.confirmed = const Value.absent(),
+    this.confirmDirty = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : eventId = Value(eventId),
        memberId = Value(memberId);
   static Insertable<EventShare> custom({
     Expression<String>? eventId,
     Expression<String>? memberId,
+    Expression<bool>? confirmRequested,
+    Expression<bool>? confirmed,
+    Expression<bool>? confirmDirty,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (eventId != null) 'event_id': eventId,
       if (memberId != null) 'member_id': memberId,
+      if (confirmRequested != null) 'confirm_requested': confirmRequested,
+      if (confirmed != null) 'confirmed': confirmed,
+      if (confirmDirty != null) 'confirm_dirty': confirmDirty,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1367,11 +1515,17 @@ class EventSharesCompanion extends UpdateCompanion<EventShare> {
   EventSharesCompanion copyWith({
     Value<String>? eventId,
     Value<String>? memberId,
+    Value<bool>? confirmRequested,
+    Value<bool>? confirmed,
+    Value<bool>? confirmDirty,
     Value<int>? rowid,
   }) {
     return EventSharesCompanion(
       eventId: eventId ?? this.eventId,
       memberId: memberId ?? this.memberId,
+      confirmRequested: confirmRequested ?? this.confirmRequested,
+      confirmed: confirmed ?? this.confirmed,
+      confirmDirty: confirmDirty ?? this.confirmDirty,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1385,6 +1539,15 @@ class EventSharesCompanion extends UpdateCompanion<EventShare> {
     if (memberId.present) {
       map['member_id'] = Variable<String>(memberId.value);
     }
+    if (confirmRequested.present) {
+      map['confirm_requested'] = Variable<bool>(confirmRequested.value);
+    }
+    if (confirmed.present) {
+      map['confirmed'] = Variable<bool>(confirmed.value);
+    }
+    if (confirmDirty.present) {
+      map['confirm_dirty'] = Variable<bool>(confirmDirty.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1396,6 +1559,9 @@ class EventSharesCompanion extends UpdateCompanion<EventShare> {
     return (StringBuffer('EventSharesCompanion(')
           ..write('eventId: $eventId, ')
           ..write('memberId: $memberId, ')
+          ..write('confirmRequested: $confirmRequested, ')
+          ..write('confirmed: $confirmed, ')
+          ..write('confirmDirty: $confirmDirty, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2932,12 +3098,18 @@ typedef $$EventSharesTableCreateCompanionBuilder =
     EventSharesCompanion Function({
       required String eventId,
       required String memberId,
+      Value<bool> confirmRequested,
+      Value<bool> confirmed,
+      Value<bool> confirmDirty,
       Value<int> rowid,
     });
 typedef $$EventSharesTableUpdateCompanionBuilder =
     EventSharesCompanion Function({
       Value<String> eventId,
       Value<String> memberId,
+      Value<bool> confirmRequested,
+      Value<bool> confirmed,
+      Value<bool> confirmDirty,
       Value<int> rowid,
     });
 
@@ -2957,6 +3129,21 @@ class $$EventSharesTableFilterComposer
 
   ColumnFilters<String> get memberId => $composableBuilder(
     column: $table.memberId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get confirmRequested => $composableBuilder(
+    column: $table.confirmRequested,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get confirmed => $composableBuilder(
+    column: $table.confirmed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get confirmDirty => $composableBuilder(
+    column: $table.confirmDirty,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2979,6 +3166,21 @@ class $$EventSharesTableOrderingComposer
     column: $table.memberId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get confirmRequested => $composableBuilder(
+    column: $table.confirmRequested,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get confirmed => $composableBuilder(
+    column: $table.confirmed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get confirmDirty => $composableBuilder(
+    column: $table.confirmDirty,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$EventSharesTableAnnotationComposer
@@ -2995,6 +3197,19 @@ class $$EventSharesTableAnnotationComposer
 
   GeneratedColumn<String> get memberId =>
       $composableBuilder(column: $table.memberId, builder: (column) => column);
+
+  GeneratedColumn<bool> get confirmRequested => $composableBuilder(
+    column: $table.confirmRequested,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get confirmed =>
+      $composableBuilder(column: $table.confirmed, builder: (column) => column);
+
+  GeneratedColumn<bool> get confirmDirty => $composableBuilder(
+    column: $table.confirmDirty,
+    builder: (column) => column,
+  );
 }
 
 class $$EventSharesTableTableManager
@@ -3030,20 +3245,32 @@ class $$EventSharesTableTableManager
               ({
                 Value<String> eventId = const Value.absent(),
                 Value<String> memberId = const Value.absent(),
+                Value<bool> confirmRequested = const Value.absent(),
+                Value<bool> confirmed = const Value.absent(),
+                Value<bool> confirmDirty = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EventSharesCompanion(
                 eventId: eventId,
                 memberId: memberId,
+                confirmRequested: confirmRequested,
+                confirmed: confirmed,
+                confirmDirty: confirmDirty,
                 rowid: rowid,
               ),
           createCompanionCallback:
               ({
                 required String eventId,
                 required String memberId,
+                Value<bool> confirmRequested = const Value.absent(),
+                Value<bool> confirmed = const Value.absent(),
+                Value<bool> confirmDirty = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EventSharesCompanion.insert(
                 eventId: eventId,
                 memberId: memberId,
+                confirmRequested: confirmRequested,
+                confirmed: confirmed,
+                confirmDirty: confirmDirty,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

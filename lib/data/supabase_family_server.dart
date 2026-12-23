@@ -159,6 +159,8 @@ Map<String, Object?> changeToJson(EventChange change) {
       null => null,
     },
     'shared_with': e.sharedWith.toList()..sort(),
+    'request_confirmation': change.requestConfirmation.toList()..sort(),
+    'confirm': change.confirm,
   };
 }
 
@@ -182,6 +184,7 @@ ServerEvent _serverEvent(Map<String, dynamic> e) {
   DateTime read(String name) => allDay
       ? DateTime.parse(e['${name}_date'] as String)
       : DateTime.parse(e['${name}_at'] as String).toLocal();
+  Set<String> ids(String name) => {...(e[name] as List).cast<String>()};
   return ServerEvent(
     CalendarEvent(
       id: e['id'] as String,
@@ -192,7 +195,9 @@ ServerEvent _serverEvent(Map<String, dynamic> e) {
       allDay: allDay,
       place: e['place'] as String,
       memo: e['memo'] as String,
-      sharedWith: {...(e['shared_with'] as List).cast<String>()},
+      sharedWith: ids('shared_with'),
+      confirmRequested: ids('confirm_requested'),
+      confirmed: ids('confirmed'),
       imported: e['imported'] as bool,
       recurring: occurrence != null,
     ),
