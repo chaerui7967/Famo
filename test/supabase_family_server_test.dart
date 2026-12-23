@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:famo/data/event_sync.dart';
 import 'package:famo/data/family_server.dart';
 import 'package:famo/data/supabase_family_server.dart';
+import 'package:famo/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -147,5 +150,74 @@ void main() {
       open(offline: true).join('ABCDE23456'),
       fails(FamilyError.offline),
     );
+  });
+
+  // supabase/tests도 같은 파일로 진짜 SQL을 확인한다. 한쪽만 고치면 여기서 걸린다.
+  group('동기화 모양', () {
+    Object? fixture(String name) => jsonDecode(
+      File('supabase/tests/fixtures/$name.json').readAsStringSync(),
+    );
+    const mom = '00000000-0000-4000-8000-000000000001';
+    const dad = '00000000-0000-4000-8000-000000000002';
+    final dentist = CalendarEvent(
+      id: '00000000-0000-4000-8000-0000000000a1',
+      ownerId: mom,
+      title: '치과',
+      start: DateTime.utc(2026, 12, 24, 10).toLocal(),
+      end: DateTime.utc(2026, 12, 24, 11, 30).toLocal(),
+      place: '2층',
+      memo: '보험증',
+      sharedWith: const {dad},
+    );
+    final trip = CalendarEvent(
+      id: '00000000-0000-4000-8000-0000000000a2',
+      ownerId: mom,
+      title: '제주 여행',
+      start: DateTime(2026, 12, 30),
+      end: DateTime(2027, 1, 2),
+      allDay: true,
+      sharedWith: const {dad},
+      imported: true,
+      recurring: true,
+    );
+    final occurrence = DateTime.utc(2026, 12, 29, 15).toLocal();
+
+    test('보내는 모양', () {
+      expect([
+        changeToJson(EventChange(event: dentist, revision: 1)),
+        changeToJson(
+          EventChange(
+            event: trip,
+            revision: 1,
+            seriesId: '00000000-0000-4000-8000-0000000000b1',
+            occurrenceStart: occurrence,
+          ),
+        ),
+      ], fixture('sync_request'));
+    });
+
+    test('받는 모양', () async {
+      rpc = (_) => json(fixture('sync_response'));
+      final result = await open().syncEvents(const []);
+      expect(result.myId, mom);
+      expect(result.statuses.values, everyElement(ChangeStatus.saved));
+      Object fields(CalendarEvent e) => (
+        (e.id, e.ownerId, e.title, e.place, e.memo),
+        (e.start, e.end, e.allDay, e.imported, e.recurring),
+        e.sharedWith.single,
+      );
+      expect(result.events.map((e) => fields(e.event)), [
+        fields(dentist),
+        fields(trip),
+      ]);
+      expect(result.events.last.occurrenceStart, occurrence);
+    });
+
+    test('서버 제한보다 긴 글은 이모지를 쪼개지 않고 자른다', () {
+      final sent = changeToJson(
+        EventChange(event: dentist.copyWith(title: '🎂' * 201), revision: 1),
+      );
+      expect(sent['title'], '🎂' * 200);
+    });
   });
 }

@@ -29,6 +29,11 @@ class Member {
 
 const maxFamilyMembers = 10;
 
+// 서버 표의 글자 수 제한과 같다.
+const maxTitleLength = 200;
+const maxPlaceLength = 300;
+const maxMemoLength = 10000;
+
 class Family {
   const Family({
     required this.id,

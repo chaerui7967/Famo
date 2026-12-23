@@ -1,3 +1,4 @@
+import 'package:famo/data/event_sync.dart';
 import 'package:famo/data/family_server.dart';
 import 'package:famo/models.dart';
 
@@ -9,6 +10,9 @@ class FakeFamilyServer implements FamilyServer {
   /// 정하면 다음 부름부터 모두 이 오류로 실패한다.
   FamilyError? error;
   final calls = <String>[];
+
+  /// 동기화할 때 받을 가족 일정.
+  List<CalendarEvent> events = [];
 
   T _answer<T>(String call, T Function() value) {
     calls.add(call);
@@ -67,4 +71,14 @@ class FakeFamilyServer implements FamilyServer {
   @override
   Future<String> createReconnectCode(String memberId) async =>
       _answer('reconnect $memberId', () => 'FGHJK-34567');
+
+  @override
+  Future<SyncResult> syncEvents(List<EventChange> changes) async => _answer(
+    'sync',
+    () => SyncResult(
+      myId: family!.myId,
+      statuses: const {},
+      events: events.map(ServerEvent.new).toList(),
+    ),
+  );
 }

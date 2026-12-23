@@ -1,4 +1,5 @@
 import '../models.dart';
+import 'event_sync.dart';
 
 enum FamilyError {
   invalidCode('코드가 맞지 않거나 이미 썼거나 기한이 지났어요. 새 코드를 받아 주세요.'),
@@ -22,7 +23,7 @@ class FamilyException implements Exception {
   String toString() => 'FamilyException(${error.name})';
 }
 
-/// 가족을 만들고 초대하는 서버. 실패하면 [FamilyException]을 던진다.
+/// 가족을 만들고 초대하고, 일정을 주고받는 서버. 실패하면 [FamilyException]을 던진다.
 abstract interface class FamilyServer {
   /// 지금 가족. 아직 들어간 가족이 없으면 null.
   Future<Family?> fetch();
@@ -36,4 +37,7 @@ abstract interface class FamilyServer {
 
   /// 하루 동안 한 번 쓸 수 있는 코드.
   Future<String> createReconnectCode(String memberId);
+
+  /// [changes]를 저장하고 지금 볼 수 있는 일정 전체를 받는다.
+  Future<SyncResult> syncEvents(List<EventChange> changes);
 }

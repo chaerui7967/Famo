@@ -116,7 +116,7 @@ void main() {
 
     server.error = null;
     await _tap(tester, find.text('들어가기'));
-    expect(server.calls.last, 'join abcde23456 채리');
+    expect(server.calls, contains('join abcde23456 채리'));
     expect(find.text('우리집 가족이 됐어요'), findsOneWidget);
     expect(find.text('엄마'), findsOneWidget);
     expect(find.text('내 일정만'), findsOneWidget);
@@ -130,7 +130,7 @@ void main() {
     expect(find.text('가족에게 보일 내 이름'), findsNothing);
     await _type(tester, '재연결 코드', 'FGHJK-34567');
     await _tap(tester, find.text('들어가기'));
-    expect(server.calls.last, 'join FGHJK34567 null');
+    expect(server.calls, contains('join FGHJK34567 null'));
     expect(find.text('우리집 가족이 됐어요'), findsOneWidget);
   });
 
@@ -209,5 +209,48 @@ void main() {
     await _tap(tester, find.text('만들기'));
     await _tap(tester, find.text('초대 코드 만들기'));
     expect(find.text('ABCDE-23456'), findsOneWidget);
+  });
+
+  testWidgets('가족이 공유한 일정을 받고, 열어 두면 1분마다 다시 받는다', (tester) async {
+    CalendarEvent fromMom(String id, String title) => CalendarEvent(
+      id: id,
+      ownerId: 'mom',
+      title: title,
+      start: DateTime(2026, 12, 22, 14),
+      end: DateTime(2026, 12, 22, 15),
+      sharedWith: const {'me'},
+    );
+    final server = FakeFamilyServer(sampleFamily)
+      ..events = [fromMom('a', '김장')];
+    await _open(tester, server: server, family: sampleFamily);
+    await _tap(tester, find.text('엄마'));
+    expect(find.text('김장'), findsWidgets);
+
+    server.events = [fromMom('b', '병원')];
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('14:00 · 엄마'), findsNWidgets(2));
+  });
+
+  testWidgets('연결이 끊기면 알려주고, 다시 시도하면 사라진다', (tester) async {
+    final server = FakeFamilyServer(sampleFamily)..error = FamilyError.offline;
+    await _open(tester, server: server, family: sampleFamily);
+    final note = find.textContaining('가족과 연결이 안 돼요');
+    expect(note, findsOneWidget);
+    await _tap(tester, note);
+    expect(find.textContaining('아직 연결하지 못했어요'), findsOneWidget);
+
+    server.error = null;
+    await _tap(tester, note);
+    expect(note, findsNothing);
+    expect(find.text('가족 일정을 새로 받았어요'), findsOneWidget);
+  });
+
+  testWidgets('혼자 쓰는 동안에는 일정을 서버에 보내지 않는다', (tester) async {
+    final server = FakeFamilyServer();
+    await _open(tester, server: server);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(server.calls, isNot(contains('sync')));
   });
 }

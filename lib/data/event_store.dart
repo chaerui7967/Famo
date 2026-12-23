@@ -1,4 +1,5 @@
 import '../models.dart';
+import 'event_sync.dart';
 import 'phone_calendar.dart';
 
 /// 일정을 읽고 쓰는 곳. 화면은 어디에 저장되는지 모른다.
@@ -35,4 +36,15 @@ abstract interface class EventStore {
     required DateTime from,
     required DateTime to,
   });
+
+  /// 서버에 보내야 할 일정. 한 번도 공유하지 않은 일정은 들어가지 않는다.
+  Future<List<EventChange>> pendingChanges(String myId);
+
+  /// 보낸 결과를 적고, 휴대폰의 가족 일정을 서버 목록과 같게 맞춘다.
+  /// 그사이 또 바뀐 일정은 덮어쓰지 않는다.
+  Future<void> applySync(
+    String myId,
+    List<EventChange> sent,
+    SyncResult result,
+  );
 }

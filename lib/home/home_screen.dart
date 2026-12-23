@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/calendar_sync.dart';
 import '../data/event_store.dart';
+import '../data/event_sync.dart';
 import '../data/family_server.dart';
 import '../data/phone_calendar.dart';
 import '../dates.dart';
@@ -53,6 +54,16 @@ class _HomeScreenState extends State<HomeScreen> {
   late final StreamSubscription<List<CalendarEvent>> _subscription;
   late final AppLifecycleListener _lifecycle;
 
+  /// 서버를 연결하지 않은 앱이면 null.
+  late final EventSync? _eventSync = switch (widget.server) {
+    final server? => EventSync(store: widget.store, server: server),
+    null => null,
+  };
+
+  /// 마지막으로 가족과 일정을 주고받는 데 실패했는지.
+  bool _syncFailed = false;
+  Timer? _polling;
+
   CalendarSync get _sync => CalendarSync(
     phone: widget.phone,
     store: widget.store,
@@ -77,14 +88,52 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
     // 앱을 열 때와 다시 앞으로 가져올 때 가족과 휴대폰 달력을 읽는다.
-    _lifecycle = AppLifecycleListener(onResume: _refresh);
+    _lifecycle = AppLifecycleListener(
+      onResume: _refresh,
+      onHide: () => _polling?.cancel(),
+    );
     _refresh();
   }
 
   Future<void> _refresh() async {
+    _startPolling();
     // 휴대폰 달력은 바로 읽히므로 인터넷을 기다리지 않게 먼저 읽는다.
     await _refreshPhone();
-    if (mounted) await _refreshFamily();
+    if (mounted) await _receive();
+  }
+
+  /// 앱을 보고 있는 동안 가족이 바꾼 일정을 1분마다 받는다.
+  void _startPolling() {
+    if (widget.server == null) return;
+    _polling?.cancel();
+    _polling = Timer.periodic(const Duration(minutes: 1), (_) => _receive());
+  }
+
+  Future<void> _receive() async {
+    await _refreshFamily();
+    await _syncEvents();
+  }
+
+  /// 가족과 일정을 주고받는다. 혼자 쓰는 중이면 아무 일도 하지 않는다.
+  Future<void> _syncEvents() async {
+    final sync = _eventSync;
+    if (sync == null || _family.isSolo || !mounted) return;
+    var failed = false;
+    try {
+      await sync.run(_family.myId);
+    } catch (error, stack) {
+      debugPrint('일정 동기화 실패: $error\n$stack');
+      failed = true;
+    }
+    if (mounted && failed != _syncFailed) setState(() => _syncFailed = failed);
+  }
+
+  Future<void> _retrySync() async {
+    await _receive();
+    if (!mounted) return;
+    _say(
+      _syncFailed ? '아직 연결하지 못했어요. 인터넷이 되면 자동으로 다시 보낼게요.' : '가족 일정을 새로 받았어요',
+    );
   }
 
   /// 새로 들어온 가족이나 바뀐 이름을 받아 온다.
@@ -117,6 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (joined == null) return;
       if (!await _write(() => _useFamily(joined)) || !mounted) return;
       _say('${joined.name} 가족이 됐어요');
+      unawaited(_syncEvents());
       // 가족을 만든 직후에는 바로 초대할 수 있게 이어서 연다.
       if (joined.members.length > 1) return;
     }
@@ -142,6 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _polling?.cancel();
     _lifecycle.dispose();
     _subscription.cancel();
     super.dispose();
@@ -204,6 +255,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _selected = dateOnly(event.start);
       _shown = {..._shown, _family.myId};
     });
+    unawaited(_syncEvents());
     final names = aliasesOf(_family.members, event.sharedWith);
     _say(names.isEmpty ? '일정을 저장했어요' : '$names에게 공유했어요');
   }
@@ -220,14 +272,22 @@ class _HomeScreenState extends State<HomeScreen> {
         unawaited(_write(() => widget.store.setShares(e.id, e.sharedWith)));
       },
     );
+    // 공유 대상을 잘못 눌렀다가 되돌릴 수 있게 창을 닫은 뒤에 보낸다.
+    if (action != EventAction.edit && action != EventAction.delete) {
+      unawaited(_syncEvents());
+    }
     if (action == null || !mounted) return;
     switch (action) {
       case EventAction.edit:
         final edited = await showEditEventSheet(context, event);
-        if (edited == null) return;
+        if (edited == null) {
+          unawaited(_syncEvents());
+          return;
+        }
         if (!await _write(() => widget.store.saveEvent(edited)) || !mounted) {
           return;
         }
+        unawaited(_syncEvents());
         setState(() => _selected = dateOnly(edited.start));
         _say('일정을 수정했어요');
       case EventAction.delete:
@@ -235,6 +295,7 @@ class _HomeScreenState extends State<HomeScreen> {
             !mounted) {
           return;
         }
+        unawaited(_syncEvents());
         _say('일정을 삭제했어요');
       case EventAction.send:
         await shareText(context, event.shareText);
@@ -244,6 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openImport() async {
     final count = await showImportSheet(context, _sync);
     if (count == null || !mounted) return;
+    unawaited(_syncEvents());
     _say(count == 0 ? '연결한 달력이 없어요' : '달력 $count개를 연결했어요');
   }
 
@@ -352,6 +414,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
+                    if (_syncFailed) _SyncFailedNote(onRetry: _retrySync),
                     const SizedBox(height: 10),
                     Expanded(
                       child: ListView.separated(
@@ -391,6 +454,35 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
+
+class _SyncFailedNote extends StatelessWidget {
+  const _SyncFailedNote({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onRetry,
+    borderRadius: BorderRadius.circular(8),
+    child: const Padding(
+      padding: EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, size: 18, color: FamoColors.deleteText),
+          SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '가족과 연결이 안 돼요. 눌러서 다시 시도',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14, color: FamoColors.deleteText),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _AgendaTile extends StatelessWidget {

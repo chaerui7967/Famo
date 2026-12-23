@@ -1,15 +1,18 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../dates.dart';
 import '../models.dart';
 import 'event_store.dart';
+import 'event_sync.dart';
 import 'phone_calendar.dart';
 
 part 'database.g.dart';
 
 /// 열 이름은 docs/HANDOFF.md 5번을 따른다.
-/// 아직 쓰지 않는 열(timezone, series_id 등)은 그 기능을 만들 때 더한다.
+/// 아직 쓰지 않는 열(timezone 등)은 그 기능을 만들 때 더한다.
 @DataClassName('EventRow')
 class Events extends Table {
   TextColumn get id => text()();
@@ -38,6 +41,22 @@ class Events extends Table {
 
   /// 바로 지우면 다른 휴대폰이 삭제를 알 수 없어 표시만 한다.
   DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  /// 가져온 일정인지. 이 휴대폰에서 가져온 것은 [deviceEventId]도 있다.
+  BoolColumn get imported => boolean().withDefault(const Constant(false))();
+
+  /// 서버에서 받은 반복 일정의 묶음.
+  TextColumn get seriesId => text().nullable()();
+
+  /// 서버에 올라가 있는지. 공유한 적이 없으면 false다.
+  BoolColumn get onServer => boolean().withDefault(const Constant(false))();
+
+  /// 아직 서버에 보내지 않은 변경.
+  BoolColumn get contentDirty => boolean().withDefault(const Constant(false))();
+  BoolColumn get sharesDirty => boolean().withDefault(const Constant(false))();
+
+  /// 휴대폰에서 바꿀 때마다 1씩 는다. 보내는 사이에 또 바뀐 것을 알아본다.
+  IntColumn get revision => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -94,7 +113,7 @@ class AppDatabase extends _$AppDatabase implements EventStore {
     : super(executor ?? driftDatabase(name: 'famo'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -113,6 +132,14 @@ class AppDatabase extends _$AppDatabase implements EventStore {
         // 개발 중에 넣어 둔 예시 일정을 지운다.
         await eventShares.deleteWhere((s) => s.eventId.like('sample-%'));
         await events.deleteWhere((e) => e.id.like('sample-%'));
+      }
+      if (from < 4) {
+        await m.addColumn(events, events.imported);
+        await m.addColumn(events, events.seriesId);
+        await m.addColumn(events, events.onServer);
+        await m.addColumn(events, events.contentDirty);
+        await m.addColumn(events, events.sharesDirty);
+        await m.addColumn(events, events.revision);
       }
     },
   );
@@ -138,16 +165,25 @@ class AppDatabase extends _$AppDatabase implements EventStore {
   }
 
   @override
-  Future<void> saveEvent(CalendarEvent event) =>
-      transaction(() => _write(event));
+  Future<void> saveEvent(CalendarEvent event) => transaction(() async {
+    final before = await _sharesOf(event.id);
+    await into(events).insertOnConflictUpdate(_companion(event));
+    await _replaceShares(event.id, event.sharedWith);
+    await _markChanged(
+      event.id,
+      shares: !setEquals(before, event.sharedWith),
+      content: true,
+    );
+  });
 
   @override
-  Future<void> deleteEvent(String id) {
+  Future<void> deleteEvent(String id) => transaction(() async {
     final now = DateTime.now();
-    return (update(events)..where((e) => e.id.equals(id))).write(
+    await (update(events)..where((e) => e.id.equals(id))).write(
       EventsCompanion(deletedAt: Value(now), updatedAt: Value(now)),
     );
-  }
+    await _markChanged(id, content: true);
+  });
 
   @override
   Future<Family?> loadFamily() async {
@@ -210,20 +246,22 @@ class AppDatabase extends _$AppDatabase implements EventStore {
           events,
         )..where((e) => e.id.equals(eventId))).getSingleOrNull();
         if (event == null) return;
-        final ids = event.deviceEventId == null
-            ? [eventId]
-            : await (select(events)..where(
-                    (e) =>
-                        e.calendarId.equalsNullable(event.calendarId) &
-                        e.deviceEventId.equalsNullable(event.deviceEventId),
-                  ))
-                  .map((e) => e.id)
-                  .get();
+        final sameSeries = select(events)
+          ..where(
+            (e) => event.deviceEventId != null
+                ? e.calendarId.equalsNullable(event.calendarId) &
+                      e.deviceEventId.equalsNullable(event.deviceEventId)
+                : event.seriesId != null
+                ? e.seriesId.equalsNullable(event.seriesId)
+                : e.id.equals(eventId),
+          );
+        final ids = await sameSeries.map((e) => e.id).get();
         for (final id in ids) {
           await _replaceShares(id, memberIds);
           await (update(events)..where((e) => e.id.equals(id))).write(
             EventsCompanion(updatedAt: Value(DateTime.now())),
           );
+          await _markChanged(id, shares: true);
         }
       });
 
@@ -244,7 +282,7 @@ class AppDatabase extends _$AppDatabase implements EventStore {
         final rows = await (select(
           events,
         )..where((e) => e.calendarId.equals(c.id))).get();
-        await _purge(rows.map((e) => e.id));
+        await _purge(rows);
         await calendars.deleteWhere((t) => t.id.equals(c.id));
       } else if (name != c.name) {
         await (update(calendars)..where((t) => t.id.equals(c.id))).write(
@@ -284,6 +322,17 @@ class AppDatabase extends _$AppDatabase implements EventStore {
       final old = {
         for (final r in rows) (r.deviceEventId!, r.occurrenceStart): r,
       };
+      // 휴대폰을 바꾸면 서버에서 받은 내 일정에는 휴대폰 달력 정보가 없다.
+      // 내용이 같은 것을 찾아 이어 붙여야 두 개가 되지 않는다.
+      final detached =
+          await (select(this.events)..where(
+                (e) =>
+                    e.ownerId.equals(ownerId) &
+                    e.imported.equals(true) &
+                    e.deviceEventId.isNull() &
+                    e.deletedAt.isNull(),
+              ))
+              .get();
       // 새 회차는 같은 반복 일정의 공유 대상을 이어받는다.
       final sharesBySeries = <String, Set<String>>{};
       for (final r in rows.where((r) => r.occurrenceStart != null)) {
@@ -295,9 +344,8 @@ class AppDatabase extends _$AppDatabase implements EventStore {
         if (e.calendarId != calendar.deviceCalendarId) continue;
         // 저장소는 초 단위라 밀리초를 버려야 다음에 같은 일정으로 알아본다.
         final occurrence = e.recurring ? _seconds(e.start) : null;
-        final row = old[(e.eventId, occurrence)];
-        final event = CalendarEvent(
-          id: row?.id ?? const Uuid().v4(),
+        CalendarEvent withId(String id) => CalendarEvent(
+          id: id,
           ownerId: ownerId,
           title: e.title,
           start: e.allDay ? e.start : _seconds(e.start),
@@ -306,6 +354,29 @@ class AppDatabase extends _$AppDatabase implements EventStore {
           place: e.place,
           memo: e.memo,
         );
+        final row = old[(e.eventId, occurrence)];
+        if (row == null) {
+          final found = detached.indexWhere(
+            (d) =>
+                d.occurrenceStart == occurrence &&
+                _sameContent(_toEvent(d, const {}), withId(d.id)),
+          );
+          if (found >= 0) {
+            final id = detached.removeAt(found).id;
+            seen.add(id);
+            await (update(this.events)..where((t) => t.id.equals(id))).write(
+              EventsCompanion(
+                calendarId: Value(calendar.id),
+                deviceEventId: Value(e.eventId),
+              ),
+            );
+            if (occurrence != null) {
+              sharesBySeries[e.eventId] ??= await _sharesOf(id);
+            }
+            continue;
+          }
+        }
+        final event = withId(row?.id ?? const Uuid().v4());
         if (!seen.add(event.id)) continue;
         if (row != null && _sameContent(_toEvent(row, const {}), event)) {
           continue;
@@ -315,8 +386,10 @@ class AppDatabase extends _$AppDatabase implements EventStore {
             calendarId: Value(calendar.id),
             deviceEventId: Value(e.eventId),
             occurrenceStart: Value(occurrence),
+            imported: const Value(true),
           ),
         );
+        await _markChanged(event.id, content: true);
         if (row == null && occurrence != null) {
           final shares = sharesBySeries[e.eventId];
           if (shares != null) await _replaceShares(event.id, shares);
@@ -324,11 +397,10 @@ class AppDatabase extends _$AppDatabase implements EventStore {
       }
 
       // 읽은 기간 안에 있었는데 이번에 없는 것은 휴대폰에서 지워진 일정이다.
-      // TODO: 서버를 붙이면 공유했던 일정은 삭제 표시를 남겨 상대에게 알린다.
       await _purge([
         for (final r in rows)
           if (!seen.contains(r.id) && _toEvent(r, const {}).overlaps(from, to))
-            r.id,
+            r,
       ]);
     }
   });
@@ -340,16 +412,161 @@ class AppDatabase extends _$AppDatabase implements EventStore {
       s.memberId,
   };
 
-  Future<void> _purge(Iterable<String> ids) async {
-    for (final id in ids) {
-      await eventShares.deleteWhere((s) => s.eventId.equals(id));
-      await events.deleteWhere((e) => e.id.equals(id));
+  /// 휴대폰 달력에서 사라진 일정을 지운다.
+  /// 서버에 올라간 것은 다음 동기화 때 서버에서도 지우게 표시만 남긴다.
+  Future<void> _purge(Iterable<EventRow> rows) async {
+    for (final r in rows) {
+      if (!r.onServer) {
+        await _remove(r.id);
+        continue;
+      }
+      await _replaceShares(r.id, const {});
+      await (update(events)..where((e) => e.id.equals(r.id))).write(
+        EventsCompanion(
+          deletedAt: Value(DateTime.now()),
+          calendarId: const Value(null),
+          deviceEventId: const Value(null),
+        ),
+      );
+      await _markChanged(r.id, content: true);
     }
   }
 
-  Future<void> _write(CalendarEvent e) async {
-    await into(events).insertOnConflictUpdate(_companion(e));
-    await _replaceShares(e.id, e.sharedWith);
+  Future<void> _remove(String id) async {
+    await eventShares.deleteWhere((s) => s.eventId.equals(id));
+    await events.deleteWhere((e) => e.id.equals(id));
+  }
+
+  /// 휴대폰에서 바뀐 것을 서버에 보내야 한다고 적는다.
+  Future<void> _markChanged(
+    String id, {
+    bool content = false,
+    bool shares = false,
+  }) => (update(events)..where((e) => e.id.equals(id))).write(
+    EventsCompanion.custom(
+      revision: events.revision + const Constant(1),
+      contentDirty: content ? const Constant(true) : null,
+      sharesDirty: shares ? const Constant(true) : null,
+    ),
+  );
+
+  @override
+  Future<List<EventChange>> pendingChanges(String myId) async {
+    final shared = existsQuery(
+      select(eventShares)..where((s) => s.eventId.equalsExp(events.id)),
+    );
+    final rows =
+        await (select(events)..where((e) {
+              final mine = e.ownerId.equals(myId);
+              final dirty = e.contentDirty | e.sharesDirty;
+              return mine & e.onServer & (dirty | e.deletedAt.isNotNull()) |
+                  mine & e.onServer.not() & e.deletedAt.isNull() & shared |
+                  mine.not() & e.contentDirty & e.deletedAt.isNull();
+            }))
+            .get();
+    final shares = await _allShares();
+    return [
+      for (final r in rows)
+        EventChange(
+          event: _toEvent(r, shares[r.id] ?? const {}),
+          revision: r.revision,
+          contentChanged: r.contentDirty || !r.onServer,
+          sharesChanged: r.sharesDirty || !r.onServer,
+          deleted: r.deletedAt != null,
+          // 이 휴대폰에서 가져온 묶음은 늘 같은 값이 나오게 만든다.
+          seriesId:
+              r.seriesId ??
+              (r.occurrenceStart != null && r.calendarId != null
+                  ? const Uuid().v5(r.calendarId, r.deviceEventId!)
+                  : null),
+          occurrenceStart: r.occurrenceStart,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> applySync(
+    String myId,
+    List<EventChange> sent,
+    SyncResult result,
+  ) => transaction(() async {
+    for (final change in sent) {
+      final id = change.event.id;
+      final row = await (select(
+        events,
+      )..where((e) => e.id.equals(id))).getSingleOrNull();
+      final status = result.statuses[id];
+      if (row == null || status == null || status == ChangeStatus.failed) {
+        continue;
+      }
+      final unchanged = row.revision == change.revision;
+      final removed = status == ChangeStatus.removed;
+      if (status == ChangeStatus.gone ||
+          removed && row.deletedAt != null ||
+          // 예전 휴대폰에서 가져온 일정은 공유를 풀면 여기 둘 까닭이 없다.
+          removed && unchanged && row.deviceEventId == null) {
+        await _remove(id);
+        continue;
+      }
+      await (update(events)..where((e) => e.id.equals(id))).write(
+        EventsCompanion(
+          onServer: Value(!removed),
+          contentDirty: unchanged ? const Value(false) : const Value.absent(),
+          sharesDirty: unchanged ? const Value(false) : const Value.absent(),
+        ),
+      );
+    }
+
+    final local = {for (final r in await select(events).get()) r.id: r};
+    final shares = await _allShares();
+    for (final remote in result.events) {
+      final event = remote.event;
+      final row = local.remove(event.id);
+      // 이 휴대폰의 달력에서 온 내용은 휴대폰 달력이 원본이다.
+      if (row == null ||
+          !row.contentDirty &&
+              row.deviceEventId == null &&
+              !_sameContent(_toEvent(row, const {}), event)) {
+        await into(events).insertOnConflictUpdate(
+          _companion(event).copyWith(
+            imported: Value(event.imported),
+            seriesId: Value(remote.seriesId),
+            occurrenceStart: Value(remote.occurrenceStart),
+            onServer: const Value(true),
+          ),
+        );
+      } else if (!row.onServer) {
+        // 지난번에 저장됐지만 답을 못 받은 일정이다.
+        await (update(events)..where((e) => e.id.equals(event.id))).write(
+          const EventsCompanion(onServer: Value(true)),
+        );
+      }
+      if ((row == null || !row.sharesDirty) &&
+          !setEquals(shares[event.id] ?? const {}, event.sharedWith)) {
+        await _replaceShares(event.id, event.sharedWith);
+      }
+    }
+
+    // 서버에 있던 일정이 목록에 없으면 지워졌거나 공유가 풀린 것이다.
+    for (final r in local.values.where((r) => r.onServer)) {
+      if (r.ownerId == myId && (r.contentDirty || r.sharesDirty)) continue;
+      if (r.deviceEventId == null) {
+        await _remove(r.id);
+      } else {
+        await _replaceShares(r.id, const {});
+        await (update(events)..where((e) => e.id.equals(r.id))).write(
+          const EventsCompanion(onServer: Value(false)),
+        );
+      }
+    }
+  });
+
+  Future<Map<String, Set<String>>> _allShares() async {
+    final result = <String, Set<String>>{};
+    for (final s in await select(eventShares).get()) {
+      result.putIfAbsent(s.eventId, () => {}).add(s.memberId);
+    }
+    return result;
   }
 
   EventsCompanion _companion(CalendarEvent e) => EventsCompanion.insert(
@@ -362,8 +579,8 @@ class AppDatabase extends _$AppDatabase implements EventStore {
     // 종일로 바꾸면 시각을, 시각으로 바꾸면 날짜를 비운다.
     startAt: Value(e.allDay ? null : e.start),
     endAt: Value(e.allDay ? null : e.end),
-    startDate: Value(e.allDay ? _dateText(e.start) : null),
-    endDate: Value(e.allDay ? _dateText(e.end) : null),
+    startDate: Value(e.allDay ? dateText(e.start) : null),
+    endDate: Value(e.allDay ? dateText(e.end) : null),
     updatedAt: DateTime.now(),
   );
 
@@ -387,7 +604,7 @@ CalendarEvent _toEvent(EventRow row, Set<String> sharedWith) => CalendarEvent(
   place: row.place,
   memo: row.memo,
   sharedWith: sharedWith,
-  imported: row.deviceEventId != null,
+  imported: row.imported || row.deviceEventId != null,
   recurring: row.occurrenceStart != null,
 );
 
@@ -402,8 +619,3 @@ bool _sameContent(CalendarEvent a, CalendarEvent b) =>
 DateTime _seconds(DateTime d) => DateTime.fromMillisecondsSinceEpoch(
   d.millisecondsSinceEpoch ~/ 1000 * 1000,
 );
-
-String _dateText(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
-    '${d.month.toString().padLeft(2, '0')}-'
-    '${d.day.toString().padLeft(2, '0')}';

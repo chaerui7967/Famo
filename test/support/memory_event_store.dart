@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:famo/data/event_store.dart';
+import 'package:famo/data/event_sync.dart';
 import 'package:famo/data/phone_calendar.dart';
 import 'package:famo/models.dart';
 import 'package:famo/sample_data.dart';
@@ -63,6 +64,21 @@ class MemoryEventStore implements EventStore {
         start: e.start,
         end: e.end,
       );
+    }
+  });
+
+  /// 보낼 일정을 가려내는 규칙은 database_test에서 본다. 여기서는 받은 것만 넣는다.
+  @override
+  Future<List<EventChange>> pendingChanges(String myId) async => const [];
+
+  @override
+  Future<void> applySync(
+    String myId,
+    List<EventChange> sent,
+    SyncResult result,
+  ) async => _change(() {
+    for (final e in result.events) {
+      _events[e.event.id] = e.event;
     }
   });
 

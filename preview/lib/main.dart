@@ -1,5 +1,6 @@
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:famo/data/database.dart';
+import 'package:famo/data/event_sync.dart';
 import 'package:famo/data/family_server.dart';
 import 'package:famo/data/phone_calendar.dart';
 import 'package:famo/main.dart';
@@ -86,6 +87,7 @@ class PreviewServer implements FamilyServer {
 
   final AppDatabase store;
   Family? family;
+  int _syncs = 0;
 
   Future<void> _wait() => Future.delayed(const Duration(milliseconds: 600));
 
@@ -136,6 +138,41 @@ class PreviewServer implements FamilyServer {
   Future<String> createReconnectCode(String memberId) async {
     await _wait();
     return 'RECNN-34567';
+  }
+
+  /// 저장소에 있는 것을 서버 목록인 것처럼 돌려준다.
+  /// 예시 가족이면 두 번째부터 엄마가 새로 공유한 일정이 하나 더 온다.
+  @override
+  Future<SyncResult> syncEvents(List<EventChange> changes) async {
+    await _wait();
+    final deleted = {
+      for (final c in changes)
+        if (c.deleted) c.event.id,
+    };
+    final events = await store.watchEvents().first;
+    return SyncResult(
+      myId: 'me',
+      statuses: {
+        for (final c in changes)
+          c.event.id: c.deleted ? ChangeStatus.removed : ChangeStatus.saved,
+      },
+      events: [
+        for (final e in events)
+          if (!deleted.contains(e.id) && e.id != 'preview-mom') ServerEvent(e),
+        if (family == sampleFamily && ++_syncs > 1)
+          ServerEvent(
+            CalendarEvent(
+              id: 'preview-mom',
+              ownerId: 'mom',
+              title: '김장 도와주기',
+              start: DateTime(2026, 12, 26, 11),
+              end: DateTime(2026, 12, 26, 15),
+              memo: '방금 엄마가 공유한 것처럼 보이는 예시',
+              sharedWith: const {'me'},
+            ),
+          ),
+      ],
+    );
   }
 }
 

@@ -4,10 +4,11 @@ import { PGlite } from '@electric-sql/pglite';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { beforeEach, test } from 'node:test';
+import { afterEach, before, beforeEach, test } from 'node:test';
 
 const migrations = new URL('../migrations/', import.meta.url);
 
+let empty; // migrations까지 마친 DB. 테스트마다 복사해 쓴다.
 let db;
 let mom, dad, kid, stranger; // { login, id }
 
@@ -56,8 +57,8 @@ async function addEvent(owner, sharedWith = [], { title = '병원', imported = f
 const titles = async (who) =>
   (await as(who, 'select title from events order by title')).map((r) => r.title);
 
-beforeEach(async () => {
-  db = await PGlite.create();
+before(async () => {
+  const db = await PGlite.create();
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
     grant usage on schema public to anon, authenticated, service_role;
@@ -72,11 +73,18 @@ beforeEach(async () => {
   for (const file of readdirSync(migrations).sort()) {
     await db.exec(readFileSync(new URL(file, migrations), 'utf8'));
   }
+  empty = await db.dumpDataDir('none');
+  await db.close();
+});
+
+beforeEach(async () => {
+  db = await PGlite.create({ loadDataDir: empty });
   mom = await createFamily('엄마');
   dad = await join(mom, '아빠');
   kid = await join(mom, '지우');
   stranger = await createFamily('남');
 });
+afterEach(() => db.close());
 
 test('공유하지 않은 일정은 가족에게도 보이지 않는다', async () => {
   await addEvent(mom, [], { title: '비밀' });
@@ -286,4 +294,110 @@ test('종일 일정과 시각 일정을 섞어 저장할 수 없다', async () =
   await assert.rejects(insert('all_day, start_date, end_date', `true, '2026-12-24', '2026-12-23'`));
   await assert.rejects(insert('all_day, start_date, end_date', `false, '2026-12-24', '2026-12-24'`));
   await assert.rejects(insert('all_day', 'true'));
+});
+
+// 동기화 ---------------------------------------------------------------------
+
+const fixture = (name) =>
+  readFileSync(new URL(`fixtures/${name}.json`, import.meta.url), 'utf8');
+const sync = async (who, changes = []) =>
+  (await one(who, 'select sync_events($1) r', [JSON.stringify(changes)])).r;
+const change = (owner, sharedWith = [], more = {}) => ({
+  id: randomUUID(),
+  owner_id: owner.id,
+  content_changed: true,
+  shares_changed: true,
+  deleted: false,
+  title: '병원',
+  place: '',
+  memo: '',
+  all_day: true,
+  start_date: '2026-12-24',
+  end_date: '2026-12-24',
+  imported: false,
+  shared_with: sharedWith.map((m) => m.id),
+  ...more,
+});
+const statusOf = async (who, c) => (await sync(who, [c])).statuses[c.id];
+
+test('앱이 보내는 모양을 저장하고, 앱이 읽는 모양으로 돌려준다', async () => {
+  // 앱 쪽은 test/supabase_family_server_test.dart가 같은 파일로 확인한다.
+  const real = (text) =>
+    text
+      .replaceAll('00000000-0000-4000-8000-000000000001', mom.id)
+      .replaceAll('00000000-0000-4000-8000-000000000002', dad.id);
+  const result = await sync(mom, JSON.parse(real(fixture('sync_request'))));
+  assert.deepEqual(result, JSON.parse(real(fixture('sync_response'))));
+});
+
+test('동기화해도 나에게 공유된 일정만, 내 이름만 받는다', async () => {
+  const both = change(mom, [dad, kid], { title: '함께' });
+  await sync(mom, [both, change(mom, [kid], { title: '지우에게만' })]);
+  const { member_id, events } = await sync(dad);
+  assert.equal(member_id, dad.id);
+  assert.deepEqual(events.map((e) => [e.title, e.shared_with]), [['함께', [dad.id]]]);
+  assert.deepEqual((await sync(stranger)).events, []);
+});
+
+test('가족이 아닌 로그인은 빈 목록이 아니라 실패를 받는다', async () => {
+  await denied(sync(await phone()));
+  await denied(as(null, `select sync_events('[]')`));
+});
+
+test('받은 사람은 내용만 고치고, 삭제와 공유 변경은 무시된다', async () => {
+  const c = change(mom, [dad]);
+  await sync(mom, [c]);
+  const edited = { ...c, title: '치과', shared_with: [dad.id, kid.id] };
+  assert.equal(await statusOf(dad, edited), 'saved');
+  assert.deepEqual((await sync(mom)).events.map((e) => [e.title, e.shared_with]), [
+    ['치과', [dad.id]],
+  ]);
+  await sync(dad, [{ ...c, deleted: true }]);
+  assert.equal((await sync(mom)).events.length, 1);
+  // 만든 사람인 척해도 남의 일정은 지워지지 않는다.
+  await sync(dad, [{ ...c, owner_id: dad.id, deleted: true }]);
+  await sync(dad, [{ ...c, owner_id: dad.id, imported: true, shared_with: [] }]);
+  assert.deepEqual((await sync(mom)).events.map((e) => e.shared_with), [[dad.id]]);
+});
+
+test('공유만 바꾸면 가족이 고친 내용을 되돌리지 않고 확인 기록도 남는다', async () => {
+  const c = change(mom, [dad]);
+  await sync(mom, [c]);
+  await as(dad, 'select confirm_event($1)', [c.id]);
+  await sync(dad, [{ ...c, title: '치과' }]);
+  await sync(mom, [{ ...c, content_changed: false, shared_with: [dad.id, kid.id] }]);
+  assert.deepEqual((await sync(kid)).events.map((e) => e.title), ['치과']);
+  const [row] = await as(dad, 'select confirmed_at c from event_shares');
+  assert.ok(row.c);
+});
+
+test('공유를 풀거나 지우면 상대 목록에서 빠지고, 늦은 수정은 gone이 된다', async () => {
+  const c = change(mom, [dad, kid]);
+  await sync(mom, [c]);
+  await sync(mom, [{ ...c, content_changed: false, shared_with: [kid.id] }]);
+  assert.deepEqual((await sync(dad)).events, []);
+  assert.equal(await statusOf(dad, { ...c, title: 'x' }), 'gone');
+  assert.equal(await statusOf(mom, { ...c, deleted: true }), 'removed');
+  assert.deepEqual((await sync(kid)).events, []);
+  assert.equal(await statusOf(kid, { ...c, title: 'x' }), 'gone');
+  assert.equal((await db.query('select * from events')).rows.length, 0);
+});
+
+test('가져온 일정은 가족이 고칠 수 없고, 공유를 풀면 서버에서 지워진다', async () => {
+  const c = change(mom, [dad], { imported: true });
+  await sync(mom, [c]);
+  assert.equal(await statusOf(dad, { ...c, title: 'x' }), 'gone');
+  assert.equal(await statusOf(mom, { ...c, shared_with: [] }), 'removed');
+  assert.equal((await db.query('select * from events')).rows.length, 0);
+});
+
+test('하나가 잘못돼도 나머지는 저장하고, 가족이 아닌 id는 버린다', async () => {
+  const bad = change(mom, [dad], { title: '' });
+  const good = change(mom, [dad, stranger, mom], { title: '좋은 일정' });
+  const { statuses, events } = await sync(mom, [bad, good]);
+  assert.deepEqual(statuses, { [bad.id]: 'failed', [good.id]: 'saved' });
+  assert.deepEqual(events.map((e) => [e.title, e.shared_with]), [['좋은 일정', [dad.id]]]);
+  // 남의 일정 id를 새 일정인 것처럼 보내도 덮어쓰지 못한다.
+  assert.equal(await statusOf(stranger, change(stranger, [], { id: good.id })), 'failed');
+  assert.equal((await sync(mom)).events[0].title, '좋은 일정');
 });

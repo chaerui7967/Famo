@@ -167,6 +167,89 @@ class $EventsTable extends Events with TableInfo<$EventsTable, EventRow> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _importedMeta = const VerificationMeta(
+    'imported',
+  );
+  @override
+  late final GeneratedColumn<bool> imported = GeneratedColumn<bool>(
+    'imported',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("imported" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _seriesIdMeta = const VerificationMeta(
+    'seriesId',
+  );
+  @override
+  late final GeneratedColumn<String> seriesId = GeneratedColumn<String>(
+    'series_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _onServerMeta = const VerificationMeta(
+    'onServer',
+  );
+  @override
+  late final GeneratedColumn<bool> onServer = GeneratedColumn<bool>(
+    'on_server',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("on_server" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _contentDirtyMeta = const VerificationMeta(
+    'contentDirty',
+  );
+  @override
+  late final GeneratedColumn<bool> contentDirty = GeneratedColumn<bool>(
+    'content_dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("content_dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _sharesDirtyMeta = const VerificationMeta(
+    'sharesDirty',
+  );
+  @override
+  late final GeneratedColumn<bool> sharesDirty = GeneratedColumn<bool>(
+    'shares_dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("shares_dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -184,6 +267,12 @@ class $EventsTable extends Events with TableInfo<$EventsTable, EventRow> {
     occurrenceStart,
     updatedAt,
     deletedAt,
+    imported,
+    seriesId,
+    onServer,
+    contentDirty,
+    sharesDirty,
+    revision,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -300,6 +389,48 @@ class $EventsTable extends Events with TableInfo<$EventsTable, EventRow> {
         deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
       );
     }
+    if (data.containsKey('imported')) {
+      context.handle(
+        _importedMeta,
+        imported.isAcceptableOrUnknown(data['imported']!, _importedMeta),
+      );
+    }
+    if (data.containsKey('series_id')) {
+      context.handle(
+        _seriesIdMeta,
+        seriesId.isAcceptableOrUnknown(data['series_id']!, _seriesIdMeta),
+      );
+    }
+    if (data.containsKey('on_server')) {
+      context.handle(
+        _onServerMeta,
+        onServer.isAcceptableOrUnknown(data['on_server']!, _onServerMeta),
+      );
+    }
+    if (data.containsKey('content_dirty')) {
+      context.handle(
+        _contentDirtyMeta,
+        contentDirty.isAcceptableOrUnknown(
+          data['content_dirty']!,
+          _contentDirtyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('shares_dirty')) {
+      context.handle(
+        _sharesDirtyMeta,
+        sharesDirty.isAcceptableOrUnknown(
+          data['shares_dirty']!,
+          _sharesDirtyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
     return context;
   }
 
@@ -369,6 +500,30 @@ class $EventsTable extends Events with TableInfo<$EventsTable, EventRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}deleted_at'],
       ),
+      imported: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}imported'],
+      )!,
+      seriesId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}series_id'],
+      ),
+      onServer: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}on_server'],
+      )!,
+      contentDirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}content_dirty'],
+      )!,
+      sharesDirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}shares_dirty'],
+      )!,
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
     );
   }
 
@@ -404,6 +559,22 @@ class EventRow extends DataClass implements Insertable<EventRow> {
 
   /// 바로 지우면 다른 휴대폰이 삭제를 알 수 없어 표시만 한다.
   final DateTime? deletedAt;
+
+  /// 가져온 일정인지. 이 휴대폰에서 가져온 것은 [deviceEventId]도 있다.
+  final bool imported;
+
+  /// 서버에서 받은 반복 일정의 묶음.
+  final String? seriesId;
+
+  /// 서버에 올라가 있는지. 공유한 적이 없으면 false다.
+  final bool onServer;
+
+  /// 아직 서버에 보내지 않은 변경.
+  final bool contentDirty;
+  final bool sharesDirty;
+
+  /// 휴대폰에서 바꿀 때마다 1씩 는다. 보내는 사이에 또 바뀐 것을 알아본다.
+  final int revision;
   const EventRow({
     required this.id,
     required this.ownerId,
@@ -420,6 +591,12 @@ class EventRow extends DataClass implements Insertable<EventRow> {
     this.occurrenceStart,
     required this.updatedAt,
     this.deletedAt,
+    required this.imported,
+    this.seriesId,
+    required this.onServer,
+    required this.contentDirty,
+    required this.sharesDirty,
+    required this.revision,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -455,6 +632,14 @@ class EventRow extends DataClass implements Insertable<EventRow> {
     if (!nullToAbsent || deletedAt != null) {
       map['deleted_at'] = Variable<DateTime>(deletedAt);
     }
+    map['imported'] = Variable<bool>(imported);
+    if (!nullToAbsent || seriesId != null) {
+      map['series_id'] = Variable<String>(seriesId);
+    }
+    map['on_server'] = Variable<bool>(onServer);
+    map['content_dirty'] = Variable<bool>(contentDirty);
+    map['shares_dirty'] = Variable<bool>(sharesDirty);
+    map['revision'] = Variable<int>(revision);
     return map;
   }
 
@@ -491,6 +676,14 @@ class EventRow extends DataClass implements Insertable<EventRow> {
       deletedAt: deletedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(deletedAt),
+      imported: Value(imported),
+      seriesId: seriesId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(seriesId),
+      onServer: Value(onServer),
+      contentDirty: Value(contentDirty),
+      sharesDirty: Value(sharesDirty),
+      revision: Value(revision),
     );
   }
 
@@ -515,6 +708,12 @@ class EventRow extends DataClass implements Insertable<EventRow> {
       occurrenceStart: serializer.fromJson<DateTime?>(json['occurrenceStart']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      imported: serializer.fromJson<bool>(json['imported']),
+      seriesId: serializer.fromJson<String?>(json['seriesId']),
+      onServer: serializer.fromJson<bool>(json['onServer']),
+      contentDirty: serializer.fromJson<bool>(json['contentDirty']),
+      sharesDirty: serializer.fromJson<bool>(json['sharesDirty']),
+      revision: serializer.fromJson<int>(json['revision']),
     );
   }
   @override
@@ -536,6 +735,12 @@ class EventRow extends DataClass implements Insertable<EventRow> {
       'occurrenceStart': serializer.toJson<DateTime?>(occurrenceStart),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'imported': serializer.toJson<bool>(imported),
+      'seriesId': serializer.toJson<String?>(seriesId),
+      'onServer': serializer.toJson<bool>(onServer),
+      'contentDirty': serializer.toJson<bool>(contentDirty),
+      'sharesDirty': serializer.toJson<bool>(sharesDirty),
+      'revision': serializer.toJson<int>(revision),
     };
   }
 
@@ -555,6 +760,12 @@ class EventRow extends DataClass implements Insertable<EventRow> {
     Value<DateTime?> occurrenceStart = const Value.absent(),
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
+    bool? imported,
+    Value<String?> seriesId = const Value.absent(),
+    bool? onServer,
+    bool? contentDirty,
+    bool? sharesDirty,
+    int? revision,
   }) => EventRow(
     id: id ?? this.id,
     ownerId: ownerId ?? this.ownerId,
@@ -575,6 +786,12 @@ class EventRow extends DataClass implements Insertable<EventRow> {
         : this.occurrenceStart,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    imported: imported ?? this.imported,
+    seriesId: seriesId.present ? seriesId.value : this.seriesId,
+    onServer: onServer ?? this.onServer,
+    contentDirty: contentDirty ?? this.contentDirty,
+    sharesDirty: sharesDirty ?? this.sharesDirty,
+    revision: revision ?? this.revision,
   );
   EventRow copyWithCompanion(EventsCompanion data) {
     return EventRow(
@@ -599,6 +816,16 @@ class EventRow extends DataClass implements Insertable<EventRow> {
           : this.occurrenceStart,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      imported: data.imported.present ? data.imported.value : this.imported,
+      seriesId: data.seriesId.present ? data.seriesId.value : this.seriesId,
+      onServer: data.onServer.present ? data.onServer.value : this.onServer,
+      contentDirty: data.contentDirty.present
+          ? data.contentDirty.value
+          : this.contentDirty,
+      sharesDirty: data.sharesDirty.present
+          ? data.sharesDirty.value
+          : this.sharesDirty,
+      revision: data.revision.present ? data.revision.value : this.revision,
     );
   }
 
@@ -619,13 +846,19 @@ class EventRow extends DataClass implements Insertable<EventRow> {
           ..write('deviceEventId: $deviceEventId, ')
           ..write('occurrenceStart: $occurrenceStart, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('deletedAt: $deletedAt')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('imported: $imported, ')
+          ..write('seriesId: $seriesId, ')
+          ..write('onServer: $onServer, ')
+          ..write('contentDirty: $contentDirty, ')
+          ..write('sharesDirty: $sharesDirty, ')
+          ..write('revision: $revision')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     ownerId,
     title,
@@ -641,7 +874,13 @@ class EventRow extends DataClass implements Insertable<EventRow> {
     occurrenceStart,
     updatedAt,
     deletedAt,
-  );
+    imported,
+    seriesId,
+    onServer,
+    contentDirty,
+    sharesDirty,
+    revision,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -660,7 +899,13 @@ class EventRow extends DataClass implements Insertable<EventRow> {
           other.deviceEventId == this.deviceEventId &&
           other.occurrenceStart == this.occurrenceStart &&
           other.updatedAt == this.updatedAt &&
-          other.deletedAt == this.deletedAt);
+          other.deletedAt == this.deletedAt &&
+          other.imported == this.imported &&
+          other.seriesId == this.seriesId &&
+          other.onServer == this.onServer &&
+          other.contentDirty == this.contentDirty &&
+          other.sharesDirty == this.sharesDirty &&
+          other.revision == this.revision);
 }
 
 class EventsCompanion extends UpdateCompanion<EventRow> {
@@ -679,6 +924,12 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
   final Value<DateTime?> occurrenceStart;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
+  final Value<bool> imported;
+  final Value<String?> seriesId;
+  final Value<bool> onServer;
+  final Value<bool> contentDirty;
+  final Value<bool> sharesDirty;
+  final Value<int> revision;
   final Value<int> rowid;
   const EventsCompanion({
     this.id = const Value.absent(),
@@ -696,6 +947,12 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     this.occurrenceStart = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
+    this.imported = const Value.absent(),
+    this.seriesId = const Value.absent(),
+    this.onServer = const Value.absent(),
+    this.contentDirty = const Value.absent(),
+    this.sharesDirty = const Value.absent(),
+    this.revision = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   EventsCompanion.insert({
@@ -714,6 +971,12 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     this.occurrenceStart = const Value.absent(),
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
+    this.imported = const Value.absent(),
+    this.seriesId = const Value.absent(),
+    this.onServer = const Value.absent(),
+    this.contentDirty = const Value.absent(),
+    this.sharesDirty = const Value.absent(),
+    this.revision = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        ownerId = Value(ownerId),
@@ -736,6 +999,12 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     Expression<DateTime>? occurrenceStart,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
+    Expression<bool>? imported,
+    Expression<String>? seriesId,
+    Expression<bool>? onServer,
+    Expression<bool>? contentDirty,
+    Expression<bool>? sharesDirty,
+    Expression<int>? revision,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -754,6 +1023,12 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
       if (occurrenceStart != null) 'occurrence_start': occurrenceStart,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
+      if (imported != null) 'imported': imported,
+      if (seriesId != null) 'series_id': seriesId,
+      if (onServer != null) 'on_server': onServer,
+      if (contentDirty != null) 'content_dirty': contentDirty,
+      if (sharesDirty != null) 'shares_dirty': sharesDirty,
+      if (revision != null) 'revision': revision,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -774,6 +1049,12 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     Value<DateTime?>? occurrenceStart,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
+    Value<bool>? imported,
+    Value<String?>? seriesId,
+    Value<bool>? onServer,
+    Value<bool>? contentDirty,
+    Value<bool>? sharesDirty,
+    Value<int>? revision,
     Value<int>? rowid,
   }) {
     return EventsCompanion(
@@ -792,6 +1073,12 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
       occurrenceStart: occurrenceStart ?? this.occurrenceStart,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
+      imported: imported ?? this.imported,
+      seriesId: seriesId ?? this.seriesId,
+      onServer: onServer ?? this.onServer,
+      contentDirty: contentDirty ?? this.contentDirty,
+      sharesDirty: sharesDirty ?? this.sharesDirty,
+      revision: revision ?? this.revision,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -844,6 +1131,24 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     if (deletedAt.present) {
       map['deleted_at'] = Variable<DateTime>(deletedAt.value);
     }
+    if (imported.present) {
+      map['imported'] = Variable<bool>(imported.value);
+    }
+    if (seriesId.present) {
+      map['series_id'] = Variable<String>(seriesId.value);
+    }
+    if (onServer.present) {
+      map['on_server'] = Variable<bool>(onServer.value);
+    }
+    if (contentDirty.present) {
+      map['content_dirty'] = Variable<bool>(contentDirty.value);
+    }
+    if (sharesDirty.present) {
+      map['shares_dirty'] = Variable<bool>(sharesDirty.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -868,6 +1173,12 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
           ..write('occurrenceStart: $occurrenceStart, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
+          ..write('imported: $imported, ')
+          ..write('seriesId: $seriesId, ')
+          ..write('onServer: $onServer, ')
+          ..write('contentDirty: $contentDirty, ')
+          ..write('sharesDirty: $sharesDirty, ')
+          ..write('revision: $revision, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2118,6 +2429,12 @@ typedef $$EventsTableCreateCompanionBuilder = EventsCompanion Function({
   Value<DateTime?> occurrenceStart,
   required DateTime updatedAt,
   Value<DateTime?> deletedAt,
+  Value<bool> imported,
+  Value<String?> seriesId,
+  Value<bool> onServer,
+  Value<bool> contentDirty,
+  Value<bool> sharesDirty,
+  Value<int> revision,
   Value<int> rowid,
 });
 typedef $$EventsTableUpdateCompanionBuilder = EventsCompanion Function({
@@ -2136,6 +2453,12 @@ typedef $$EventsTableUpdateCompanionBuilder = EventsCompanion Function({
   Value<DateTime?> occurrenceStart,
   Value<DateTime> updatedAt,
   Value<DateTime?> deletedAt,
+  Value<bool> imported,
+  Value<String?> seriesId,
+  Value<bool> onServer,
+  Value<bool> contentDirty,
+  Value<bool> sharesDirty,
+  Value<int> revision,
   Value<int> rowid,
 });
 
@@ -2220,6 +2543,36 @@ class $$EventsTableFilterComposer
 
   ColumnFilters<DateTime> get deletedAt => $composableBuilder(
     column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get imported => $composableBuilder(
+    column: $table.imported,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get onServer => $composableBuilder(
+    column: $table.onServer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get contentDirty => $composableBuilder(
+    column: $table.contentDirty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get sharesDirty => $composableBuilder(
+    column: $table.sharesDirty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2307,6 +2660,36 @@ class $$EventsTableOrderingComposer
     column: $table.deletedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get imported => $composableBuilder(
+    column: $table.imported,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get onServer => $composableBuilder(
+    column: $table.onServer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get contentDirty => $composableBuilder(
+    column: $table.contentDirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get sharesDirty => $composableBuilder(
+    column: $table.sharesDirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$EventsTableAnnotationComposer
@@ -2368,6 +2751,28 @@ class $$EventsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get deletedAt =>
       $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get imported =>
+      $composableBuilder(column: $table.imported, builder: (column) => column);
+
+  GeneratedColumn<String> get seriesId =>
+      $composableBuilder(column: $table.seriesId, builder: (column) => column);
+
+  GeneratedColumn<bool> get onServer =>
+      $composableBuilder(column: $table.onServer, builder: (column) => column);
+
+  GeneratedColumn<bool> get contentDirty => $composableBuilder(
+    column: $table.contentDirty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get sharesDirty => $composableBuilder(
+    column: $table.sharesDirty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
 }
 
 class $$EventsTableTableManager
@@ -2413,6 +2818,12 @@ class $$EventsTableTableManager
                 Value<DateTime?> occurrenceStart = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
+                Value<bool> imported = const Value.absent(),
+                Value<String?> seriesId = const Value.absent(),
+                Value<bool> onServer = const Value.absent(),
+                Value<bool> contentDirty = const Value.absent(),
+                Value<bool> sharesDirty = const Value.absent(),
+                Value<int> revision = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EventsCompanion(
                 id: id,
@@ -2430,6 +2841,12 @@ class $$EventsTableTableManager
                 occurrenceStart: occurrenceStart,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
+                imported: imported,
+                seriesId: seriesId,
+                onServer: onServer,
+                contentDirty: contentDirty,
+                sharesDirty: sharesDirty,
+                revision: revision,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2449,6 +2866,12 @@ class $$EventsTableTableManager
                 Value<DateTime?> occurrenceStart = const Value.absent(),
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
+                Value<bool> imported = const Value.absent(),
+                Value<String?> seriesId = const Value.absent(),
+                Value<bool> onServer = const Value.absent(),
+                Value<bool> contentDirty = const Value.absent(),
+                Value<bool> sharesDirty = const Value.absent(),
+                Value<int> revision = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EventsCompanion.insert(
                 id: id,
@@ -2466,6 +2889,12 @@ class $$EventsTableTableManager
                 occurrenceStart: occurrenceStart,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
+                imported: imported,
+                seriesId: seriesId,
+                onServer: onServer,
+                contentDirty: contentDirty,
+                sharesDirty: sharesDirty,
+                revision: revision,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -35,8 +35,11 @@ npm test
 | `create_invite()` | 초대 코드. 7일 동안 한 번 | 가족을 만든 사람 |
 | `join_family(code, display_name)` | 초대 코드나 재연결 코드로 들어간다 | 아직 가족이 없는 로그인 |
 | `create_reconnect_code(member)` | 휴대폰을 바꿀 때 쓰는 코드. 하루 동안 한 번 | 본인, 가족을 만든 사람 |
+| `sync_events(changes)` | 바뀐 일정을 저장하고, 볼 수 있는 일정 전체를 돌려준다 | 가족 구성원 |
 | `request_confirmation(event, member_ids)` | 공유한 가족에게 확인을 요청한다 | 일정을 만든 사람 |
 | `confirm_event(event)` | 확인했다고 답한다 | 공유받은 사람 |
+
+`sync_events`가 주고받는 모양은 `tests/fixtures/`에 있다. 서버 테스트와 앱 테스트(`test/supabase_family_server_test.dart`)가 같은 파일로 확인하므로 모양을 바꾸면 함께 고친다.
 
 실패하면 메시지가 `not_signed_in`, `already_joined`, `invalid_code`, `family_full`, `not_allowed` 중 하나로 온다.
 

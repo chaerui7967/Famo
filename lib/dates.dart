@@ -35,3 +35,9 @@ bool isHoliday(DateTime d) => const {
   (10, 9),
   (12, 25),
 }.contains((d.month, d.day));
+
+/// 저장과 전송에 쓰는 yyyy-MM-dd.
+String dateText(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+    '${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';

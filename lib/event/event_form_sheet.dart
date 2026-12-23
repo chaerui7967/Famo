@@ -166,6 +166,7 @@ class _EventFormSheetState extends State<EventFormSheet> {
           label: '일정 이름',
           hint: '예: 할머니 생신 식사',
           controller: _title,
+          maxLength: maxTitleLength,
         ),
         const SizedBox(height: 14),
         _PickerField(
@@ -204,12 +205,18 @@ class _EventFormSheetState extends State<EventFormSheet> {
           ),
           const SizedBox(height: 14),
         ],
-        SheetTextField(label: '장소', hint: '예: 한정식집 2층', controller: _place),
+        SheetTextField(
+          label: '장소',
+          hint: '예: 한정식집 2층',
+          controller: _place,
+          maxLength: maxPlaceLength,
+        ),
         const SizedBox(height: 14),
         SheetTextField(
           label: '메모',
           hint: '예: 케이크 찾아가기',
           controller: _memo,
+          maxLength: maxMemoLength,
           multiline: true,
         ),
         const SizedBox(height: 14),

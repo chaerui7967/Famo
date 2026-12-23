@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../dates.dart';
 import '../models.dart';
+import 'event_sync.dart';
 import 'family_server.dart';
 
 /// supabase/migrations의 함수를 부른다.
@@ -59,13 +61,24 @@ class SupabaseFamilyServer implements FamilyServer {
 
   @override
   Future<String> createInvite() =>
-      _guard(() => _client.rpc<String>('create_invite'));
+      // params를 빼면 본문으로 null이 간다.
+      _guard(() => _client.rpc<String>('create_invite', params: const {}));
 
   @override
   Future<String> createReconnectCode(String memberId) => _guard(
     () => _client.rpc<String>(
       'create_reconnect_code',
       params: {'member': memberId},
+    ),
+  );
+
+  @override
+  Future<SyncResult> syncEvents(List<EventChange> changes) => _guard(
+    () async => syncResultFromJson(
+      await _client.rpc<Map<String, dynamic>>(
+        'sync_events',
+        params: {'changes': changes.map(changeToJson).toList()},
+      ),
     ),
   );
 
@@ -119,3 +132,79 @@ Family familyFromRows(
         return a.colorIndex.compareTo(b.colorIndex);
       }),
 );
+
+// 아래 두 변환의 모양은 supabase/tests/fixtures가 기준이다. 앱과 서버 테스트가 같이 쓴다.
+
+Map<String, Object?> changeToJson(EventChange change) {
+  final e = change.event;
+  return {
+    'id': e.id,
+    'owner_id': e.ownerId,
+    'content_changed': change.contentChanged,
+    'shares_changed': change.sharesChanged,
+    'deleted': change.deleted,
+    // 휴대폰 달력에서 온 글은 서버 제한보다 길 수 있다.
+    'title': _cut(e.title, maxTitleLength),
+    'place': _cut(e.place, maxPlaceLength),
+    'memo': _cut(e.memo, maxMemoLength),
+    'all_day': e.allDay,
+    'start_at': e.allDay ? null : _utcText(e.start),
+    'end_at': e.allDay ? null : _utcText(e.end),
+    'start_date': e.allDay ? dateText(e.start) : null,
+    'end_date': e.allDay ? dateText(e.end) : null,
+    'imported': e.imported,
+    'series_id': change.seriesId,
+    'occurrence_start': switch (change.occurrenceStart) {
+      final d? => _utcText(d),
+      null => null,
+    },
+    'shared_with': e.sharedWith.toList()..sort(),
+  };
+}
+
+SyncResult syncResultFromJson(Map<String, dynamic> json) => SyncResult(
+  myId: json['member_id'] as String,
+  statuses: {
+    for (final MapEntry(:key, :value)
+        in (json['statuses'] as Map<String, dynamic>).entries)
+      key: ChangeStatus.values.byName(value as String),
+  },
+  events: [
+    for (final e in (json['events'] as List).cast<Map<String, dynamic>>())
+      _serverEvent(e),
+  ],
+);
+
+ServerEvent _serverEvent(Map<String, dynamic> e) {
+  final allDay = e['all_day'] as bool;
+  final occurrence = e['occurrence_start'] as String?;
+  // 날짜는 그대로, 시각은 이 휴대폰의 시간대로 바꿔 읽는다.
+  DateTime read(String name) => allDay
+      ? DateTime.parse(e['${name}_date'] as String)
+      : DateTime.parse(e['${name}_at'] as String).toLocal();
+  return ServerEvent(
+    CalendarEvent(
+      id: e['id'] as String,
+      ownerId: e['owner_id'] as String,
+      title: e['title'] as String,
+      start: read('start'),
+      end: read('end'),
+      allDay: allDay,
+      place: e['place'] as String,
+      memo: e['memo'] as String,
+      sharedWith: {...(e['shared_with'] as List).cast<String>()},
+      imported: e['imported'] as bool,
+      recurring: occurrence != null,
+    ),
+    seriesId: e['series_id'] as String?,
+    occurrenceStart: occurrence == null
+        ? null
+        : DateTime.parse(occurrence).toLocal(),
+  );
+}
+
+String _utcText(DateTime d) => d.toUtc().toIso8601String();
+
+/// Postgres처럼 글자(코드 포인트) 수로 자른다.
+String _cut(String text, int max) =>
+    text.length <= max ? text : String.fromCharCodes(text.runes.take(max));
