@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../data/event_store.dart';
 import '../dates.dart';
 import '../event/event_detail_sheet.dart';
 import '../event/event_form_sheet.dart';
@@ -16,13 +18,13 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.myId,
     required this.members,
-    required this.events,
+    required this.store,
     this.today,
   });
 
   final String myId;
   final List<Member> members;
-  final List<CalendarEvent> events;
+  final EventStore store;
 
   /// 테스트에서 날짜를 고정할 때만 넣는다.
   final DateTime? today;
@@ -35,8 +37,44 @@ class _HomeScreenState extends State<HomeScreen> {
   late DateTime _selected = _today;
   late Set<String> _shown = {widget.myId};
 
-  // TODO: 휴대폰 저장소를 붙이기 전까지는 앱을 끄면 새 일정이 사라진다.
-  late final List<CalendarEvent> _events = [...widget.events];
+  late final StreamSubscription<List<CalendarEvent>> _subscription;
+
+  /// 아직 읽는 중이면 null.
+  List<CalendarEvent>? _events;
+  bool _loadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = widget.store.watchEvents().listen(
+      (events) => setState(() {
+        _events = events;
+        _loadFailed = false;
+      }),
+      onError: (Object error, StackTrace stack) {
+        debugPrint('일정 읽기 실패: $error\n$stack');
+        setState(() => _loadFailed = true);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+
+  /// 저장소에 쓰고 성공했는지 돌려준다. 실패하면 사용자에게 알린다.
+  Future<bool> _write(Future<void> Function() action) async {
+    try {
+      await action();
+      return true;
+    } catch (error, stack) {
+      debugPrint('일정 저장 실패: $error\n$stack');
+      if (mounted) _say('저장하지 못했어요. 다시 시도해 주세요.');
+      return false;
+    }
+  }
 
   DateTime get _today => dateOnly(widget.today ?? DateTime.now());
   bool get _allOn => widget.members.every((m) => _shown.contains(m.id));
@@ -67,20 +105,15 @@ class _HomeScreenState extends State<HomeScreen> {
       myId: widget.myId,
       members: widget.members,
     );
-    if (event == null || !mounted) return;
+    if (event == null) return;
+    if (!await _write(() => widget.store.saveEvent(event)) || !mounted) return;
     // 방금 만든 일정이 바로 보이게 그 날짜로 옮기고 내 일정을 켠다.
     setState(() {
-      _events.add(event);
       _selected = dateOnly(event.start);
       _shown = {..._shown, widget.myId};
     });
     final names = aliasesOf(widget.members, event.sharedWith);
     _say(names.isEmpty ? '일정을 저장했어요' : '$names에게 공유했어요');
-  }
-
-  void _replace(CalendarEvent event) {
-    final i = _events.indexWhere((e) => e.id == event.id);
-    if (i >= 0) setState(() => _events[i] = event);
   }
 
   Future<void> _openEvent(CalendarEvent opened) async {
@@ -92,19 +125,24 @@ class _HomeScreenState extends State<HomeScreen> {
       members: widget.members,
       onChanged: (e) {
         event = e;
-        _replace(e);
+        unawaited(_write(() => widget.store.saveEvent(e)));
       },
     );
     if (action == null || !mounted) return;
     switch (action) {
       case EventAction.edit:
         final edited = await showEditEventSheet(context, event);
-        if (edited == null || !mounted) return;
-        _replace(edited);
+        if (edited == null) return;
+        if (!await _write(() => widget.store.saveEvent(edited)) || !mounted) {
+          return;
+        }
         setState(() => _selected = dateOnly(edited.start));
         _say('일정을 수정했어요');
       case EventAction.delete:
-        setState(() => _events.removeWhere((e) => e.id == event.id));
+        if (!await _write(() => widget.store.deleteEvent(event.id)) ||
+            !mounted) {
+          return;
+        }
         _say('일정을 삭제했어요');
       case EventAction.send:
         final box = context.findRenderObject()! as RenderBox;
@@ -132,13 +170,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final membersById = {for (final m in widget.members) m.id: m};
     final byDay = <DateTime, List<CalendarEvent>>{};
     for (final e in visibleEvents(
-      _events,
+      _events ?? const [],
       myId: widget.myId,
       shownMemberIds: _shown,
     )) {
       byDay.putIfAbsent(dateOnly(e.start), () => []).add(e);
     }
     final agenda = byDay[_selected] ?? const <CalendarEvent>[];
+    final emptyMessage = _loadFailed
+        ? '일정을 불러오지 못했어요. 앱을 다시 열어 주세요.'
+        : _events == null
+        ? ''
+        : '일정이 없어요. + 버튼으로 추가해 보세요.';
 
     return Scaffold(
       floatingActionButton: SizedBox.square(
@@ -220,11 +263,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         itemCount: math.max(1, agenda.length),
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (_, i) => agenda.isEmpty
-                            ? const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 14),
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
                                 child: Text(
-                                  '일정이 없어요. + 버튼으로 추가해 보세요.',
-                                  style: TextStyle(
+                                  emptyMessage,
+                                  style: const TextStyle(
                                     fontSize: 15,
                                     color: FamoColors.subText,
                                   ),

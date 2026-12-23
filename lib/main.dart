@@ -1,15 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'data/database.dart';
+import 'data/event_store.dart';
 import 'home/home_screen.dart';
 import 'sample_data.dart';
 import 'theme.dart';
 
 void main() {
-  runApp(const FamoApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  // TODO: 실제 가족으로 로그인하게 되면 예시 일정(id가 sample-로 시작)을 지운다.
+  runApp(FamoApp(store: AppDatabase(initialEvents: sampleEvents)));
 }
 
 class FamoApp extends StatelessWidget {
-  const FamoApp({super.key, this.today});
+  const FamoApp({super.key, required this.store, this.today});
+
+  final EventStore store;
 
   /// 테스트에서 날짜를 고정할 때만 넣는다.
   final DateTime? today;
@@ -26,7 +32,7 @@ class FamoApp extends StatelessWidget {
       home: HomeScreen(
         myId: sampleMyId,
         members: sampleMembers,
-        events: sampleEvents,
+        store: store,
         today: today,
       ),
     );

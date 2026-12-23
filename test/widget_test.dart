@@ -5,6 +5,8 @@ import 'package:famo/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/memory_event_store.dart';
+
 final _today = DateTime(2026, 12, 22);
 
 Future<void> _open(
@@ -15,7 +17,11 @@ Future<void> _open(
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(app ?? FamoApp(today: _today));
+  await tester.pumpWidget(
+    app ?? FamoApp(store: MemoryEventStore.sample(), today: _today),
+  );
+  // 저장소가 첫 목록을 줄 때까지 기다린다.
+  await tester.pump();
 }
 
 void main() {
@@ -83,7 +89,7 @@ void main() {
             for (var i = 0; i < 10; i++)
               Member(id: '$i', alias: '긴이름가족$i', colorIndex: i),
           ],
-          events: [
+          store: MemoryEventStore([
             for (var i = 0; i < 10; i++)
               CalendarEvent(
                 id: '$i',
@@ -93,7 +99,7 @@ void main() {
                 end: day,
                 sharedWith: const {'0'},
               ),
-          ],
+          ]),
         ),
       ),
     );

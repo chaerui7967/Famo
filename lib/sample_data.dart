@@ -1,6 +1,6 @@
 import 'models.dart';
 
-// 화면 확인용 예시(목업과 같은 내용). 휴대폰 저장소를 붙이면 지운다.
+// 화면 확인용 예시(목업과 같은 내용). 저장 파일을 처음 만들 때 한 번 들어간다.
 
 const sampleMyId = 'me';
 
@@ -41,7 +41,7 @@ CalendarEvent _event(
   int minute = 0,
   Set<String> sharedWith = const {},
 ]) => CalendarEvent(
-  id: '$ownerId-$day-$title',
+  id: 'sample-$ownerId-$day-$title',
   ownerId: ownerId,
   title: title,
   start: DateTime(2026, 12, day, hour ?? 0, minute),

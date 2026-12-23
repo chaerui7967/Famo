@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/memory_event_store.dart';
+
 void _size(WidgetTester tester, Size size) {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -25,7 +27,9 @@ Future<void> _openEvent(
   String meta, {
   bool family = false,
 }) async {
-  await tester.pumpWidget(FamoApp(today: DateTime(2026, 12, 22)));
+  await tester.pumpWidget(
+    FamoApp(store: MemoryEventStore.sample(), today: DateTime(2026, 12, 22)),
+  );
   if (family) await _tap(tester, find.text('가족 일정'));
   await _tap(tester, find.byKey(ValueKey(DateTime(2026, 12, day))));
   await _tap(tester, find.text(meta));

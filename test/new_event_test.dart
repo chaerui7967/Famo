@@ -4,6 +4,8 @@ import 'package:famo/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/memory_event_store.dart';
+
 void _size(WidgetTester tester, Size size) {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -12,7 +14,9 @@ void _size(WidgetTester tester, Size size) {
 
 Future<void> _openFromHome(WidgetTester tester) async {
   _size(tester, const Size(390, 844));
-  await tester.pumpWidget(FamoApp(today: DateTime(2026, 12, 22)));
+  await tester.pumpWidget(
+    FamoApp(store: MemoryEventStore.sample(), today: DateTime(2026, 12, 22)),
+  );
   await tester.tap(find.byTooltip('새 일정'));
   await tester.pumpAndSettle();
 }
@@ -101,6 +105,19 @@ void main() {
     await _tapVisible(tester, find.text('저장하고 공유'));
     expect(find.text('엄마에게 공유했어요'), findsOneWidget);
     expect(find.text('공유됨'), findsOneWidget);
+  });
+
+  testWidgets('저장에 실패하면 저장했다고 하지 않고 알린다', (tester) async {
+    _size(tester, const Size(390, 844));
+    final store = MemoryEventStore.sample()..failWrites = true;
+    await tester.pumpWidget(
+      FamoApp(store: store, today: DateTime(2026, 12, 22)),
+    );
+    await tester.tap(find.byTooltip('새 일정'));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.widgetWithText(FilledButton, '저장'));
+    expect(find.text('저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+    expect(find.text('일정을 저장했어요'), findsNothing);
   });
 
   testWidgets('닫으면 저장하지 않는다', (tester) async {

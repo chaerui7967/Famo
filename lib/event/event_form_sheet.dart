@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../dates.dart';
 import '../models.dart';
@@ -15,7 +16,7 @@ Future<CalendarEvent?> showNewEventSheet(
   context,
   (_) => EventFormSheet(
     draft: CalendarEvent(
-      id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+      id: const Uuid().v4(),
       ownerId: myId,
       title: '',
       start: DateTime(date.year, date.month, date.day, 18),
