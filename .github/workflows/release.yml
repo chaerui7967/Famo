@@ -1,0 +1,36 @@
+# v1.0.0 같은 태그를 올리면 그 코드로 릴리즈를 만든다.
+# APK는 올리지 않는다. 서명 키와 서버 주소는 저장소에 두지 않으므로 각자 직접 빌드한다.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 태그와 앱 버전이 같은지 확인
+        run: |
+          version=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::태그는 $GITHUB_REF_NAME 인데 pubspec.yaml의 버전은 $version 입니다."
+            exit 1
+          fi
+
+      - name: 릴리즈 만들기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          이 버전의 소스 코드입니다. 설치 파일(APK)은 없습니다. 가족 서버를 만들고 직접 빌드해서 씁니다.
+
+          방법은 [README의 설치하기]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#설치하기)에 있습니다.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "famo $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes

@@ -345,6 +345,13 @@ cd supabase/tests && npm install && npm test
 - `lib/data/database.dart`의 표를 바꿨다면 `dart run build_runner build`로 `database.g.dart`를 다시 만든다.
 - 이미 서버에 적용한 `supabase/migrations/` 파일은 고치지 말고 새 파일을 더한다.
 
+새 버전을 낼 때는 `pubspec.yaml`의 `version`을 올려 커밋하고, 같은 버전의 태그를 올린다. GitHub Actions가 그 코드로 릴리즈를 만든다. 태그와 버전이 다르면 실패한다. 설치 파일은 올리지 않는다.
+
+```sh
+git tag v1.0.1
+git push origin v1.0.1
+```
+
 다른 디스크나 PC로 옮길 때:
 
 - 맥이라면 APFS 디스크에 둔다. exFAT에서는 실행 권한과 심볼릭 링크가 깨져 빌드가 실패할 수 있다.
