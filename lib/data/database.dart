@@ -68,8 +68,9 @@ class EventShares extends Table {
   BoolColumn get confirmRequested =>
       boolean().withDefault(const Constant(false))();
   BoolColumn get confirmed => boolean().withDefault(const Constant(false))();
+  BoolColumn get declined => boolean().withDefault(const Constant(false))();
 
-  /// 요청이나 확인을 아직 서버에 보내지 않았는지.
+  /// 요청이나 답을 아직 서버에 보내지 않았는지.
   BoolColumn get confirmDirty => boolean().withDefault(const Constant(false))();
 
   @override
@@ -119,7 +120,7 @@ class AppDatabase extends _$AppDatabase implements EventStore {
     : super(executor ?? driftDatabase(name: 'famo'));
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -152,6 +153,7 @@ class AppDatabase extends _$AppDatabase implements EventStore {
         await m.addColumn(eventShares, eventShares.confirmed);
         await m.addColumn(eventShares, eventShares.confirmDirty);
       }
+      if (from < 6) await m.addColumn(eventShares, eventShares.declined);
     },
   );
 
@@ -211,19 +213,22 @@ class AppDatabase extends _$AppDatabase implements EventStore {
           );
 
   @override
-  Future<void> confirmEvent(String eventId, String myId) => transaction(
-    () async {
-      await (update(eventShares)
-            ..where((s) => s.eventId.equals(eventId) & s.memberId.equals(myId)))
-          .write(
-            const EventSharesCompanion(
-              confirmed: Value(true),
-              confirmDirty: Value(true),
-            ),
-          );
-      await _markChanged(eventId);
-    },
-  );
+  Future<void> answerEvent(
+    String eventId,
+    String myId, {
+    bool declined = false,
+  }) => transaction(() async {
+    await (update(
+      eventShares,
+    )..where((s) => s.eventId.equals(eventId) & s.memberId.equals(myId))).write(
+      EventSharesCompanion(
+        confirmed: Value(!declined),
+        declined: Value(declined),
+        confirmDirty: const Value(true),
+      ),
+    );
+    await _markChanged(eventId);
+  });
 
   @override
   Future<void> deleteEvent(String id) => transaction(() async {
@@ -534,11 +539,13 @@ class AppDatabase extends _$AppDatabase implements EventStore {
               for (final s in shares[r.id] ?? const <EventShare>[])
                 if (s.confirmDirty) s.memberId,
           },
-          confirm:
-              r.ownerId != myId &&
-              (shares[r.id] ?? const []).any(
-                (s) => s.memberId == myId && s.confirmDirty,
-              ),
+          answer: switch ((shares[r.id] ?? const <EventShare>[])
+              .where((s) => s.memberId == myId && s.confirmDirty)
+              .firstOrNull) {
+            final s? when r.ownerId != myId =>
+              s.declined ? EventAnswer.declined : EventAnswer.confirmed,
+            _ => null,
+          },
           // 이 휴대폰에서 가져온 묶음은 늘 같은 값이 나오게 만든다.
           seriesId:
               r.seriesId ??
@@ -617,7 +624,7 @@ class AppDatabase extends _$AppDatabase implements EventStore {
           !setEquals({for (final s in had) s.memberId}, event.sharedWith)) {
         await _replaceShares(event.id, event.sharedWith);
       }
-      // 확인을 누른 뒤 시각이 바뀌었으면 아직 못 보낸 확인은 버린다.
+      // 확인을 누른 뒤 시각이 바뀌었으면 아직 못 보낸 답은 버린다.
       final moved =
           row != null &&
           event.ownerId != myId &&
@@ -626,10 +633,12 @@ class AppDatabase extends _$AppDatabase implements EventStore {
       for (final memberId in event.sharedWith) {
         final requested = event.confirmRequested.contains(memberId);
         final confirmed = event.confirmed.contains(memberId);
+        final declined = event.declined.contains(memberId);
         final old = before[memberId];
         if (old != null && old.confirmDirty && !moved ||
             requested == (old?.confirmRequested ?? false) &&
-                confirmed == (old?.confirmed ?? false)) {
+                confirmed == (old?.confirmed ?? false) &&
+                declined == (old?.declined ?? false)) {
           continue;
         }
         await (update(eventShares)..where(
@@ -639,6 +648,7 @@ class AppDatabase extends _$AppDatabase implements EventStore {
               EventSharesCompanion(
                 confirmRequested: Value(requested),
                 confirmed: Value(confirmed),
+                declined: Value(declined),
                 confirmDirty: const Value(false),
               ),
             );
@@ -713,6 +723,10 @@ CalendarEvent _toEvent(EventRow row, List<EventShare> shares) => CalendarEvent(
   confirmed: {
     for (final s in shares)
       if (s.confirmed) s.memberId,
+  },
+  declined: {
+    for (final s in shares)
+      if (s.declined) s.memberId,
   },
   imported: row.imported || row.deviceEventId != null,
   recurring: row.occurrenceStart != null,

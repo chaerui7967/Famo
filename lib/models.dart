@@ -76,6 +76,7 @@ class CalendarEvent {
     this.sharedWith = const {},
     this.confirmRequested = const {},
     this.confirmed = const {},
+    this.declined = const {},
     this.imported = false,
     this.recurring = false,
   });
@@ -96,16 +97,18 @@ class CalendarEvent {
   final String memo;
   final Set<String> sharedWith;
 
-  /// 공유받은 가족 중 확인을 요청받은 사람과 확인한 사람.
+  /// 공유받은 가족 중 확인을 요청받은 사람, 확인한 사람, 못 간다고 답한 사람.
   /// 받은 일정에는 나에 대한 것만 들어 있다.
   final Set<String> confirmRequested;
   final Set<String> confirmed;
+  final Set<String> declined;
 
-  /// [myId]가 아직 확인하지 않은 요청이 있는지.
+  /// [myId]가 아직 답하지 않은 확인 요청이 있는지.
   bool waitsFor(String myId) =>
       ownerId != myId &&
       confirmRequested.contains(myId) &&
-      !confirmed.contains(myId);
+      !confirmed.contains(myId) &&
+      !declined.contains(myId);
 
   bool samePeriodAs(CalendarEvent other) =>
       allDay == other.allDay && start == other.start && end == other.end;
@@ -136,6 +139,7 @@ class CalendarEvent {
     Set<String>? sharedWith,
     Set<String>? confirmRequested,
     Set<String>? confirmed,
+    Set<String>? declined,
   }) => CalendarEvent(
     id: id,
     ownerId: ownerId,
@@ -151,6 +155,9 @@ class CalendarEvent {
       sharedWith ?? this.sharedWith,
     ),
     confirmed: (confirmed ?? this.confirmed).intersection(
+      sharedWith ?? this.sharedWith,
+    ),
+    declined: (declined ?? this.declined).intersection(
       sharedWith ?? this.sharedWith,
     ),
     imported: imported,

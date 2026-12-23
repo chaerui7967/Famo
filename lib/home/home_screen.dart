@@ -307,15 +307,20 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         unawaited(_syncEvents());
         _say('일정을 삭제했어요');
-      case EventAction.confirm:
+      case EventAction.confirm || EventAction.decline:
+        final declined = action == EventAction.decline;
         if (!await _write(
-              () => widget.store.confirmEvent(event.id, _family.myId),
+              () => widget.store.answerEvent(
+                event.id,
+                _family.myId,
+                declined: declined,
+              ),
             ) ||
             !mounted) {
           return;
         }
         unawaited(_syncEvents());
-        _say('가족에게 확인했다고 알려 줄게요');
+        _say(declined ? '가족에게 못 간다고 알려 줄게요' : '가족에게 확인했다고 알려 줄게요');
       case EventAction.requestConfirm:
         final ids = event.sharedWith.difference(event.confirmRequested);
         if (!await _write(
@@ -331,7 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// 내가 아직 확인하지 않은 일정. 지난 것은 빼고 가까운 순서로 둔다.
+  /// 내가 아직 답하지 않은 확인 요청. 지난 것은 빼고 가까운 순서로 둔다.
   /// 놓치지 않게 이름을 꺼 둔 가족의 일정도 넣는다.
   List<CalendarEvent> get _toConfirm {
     final memberIds = {for (final m in _family.members) m.id};
@@ -611,8 +616,15 @@ class _AgendaTile extends StatelessWidget {
   String get _badge {
     if (event.waitsFor(myId)) return '확인 필요';
     final asked = event.confirmRequested.length;
-    if (event.ownerId != myId || asked == 0) return '공유됨';
-    return '확인 ${event.confirmed.length}/$asked';
+    if (event.ownerId != myId) {
+      return event.declined.contains(myId) ? '못 가요' : '공유됨';
+    }
+    if (asked == 0) return '공유됨';
+    // 자리가 좁아 못 오는 사람이 있다는 것을 먼저 알린다. 나머지는 상세에 있다.
+    final declined = event.declined.length;
+    return declined > 0
+        ? '못 가요 $declined'
+        : '확인 ${event.confirmed.length}/$asked';
   }
 
   @override
@@ -689,6 +701,8 @@ class _AgendaTile extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                       color: event.waitsFor(myId)
                           ? FamoColors.text
+                          : event.declined.isNotEmpty
+                          ? FamoColors.deleteText
                           : FamoColors.primary,
                     ),
                   ),

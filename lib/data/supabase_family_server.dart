@@ -160,7 +160,7 @@ Map<String, Object?> changeToJson(EventChange change) {
     },
     'shared_with': e.sharedWith.toList()..sort(),
     'request_confirmation': change.requestConfirmation.toList()..sort(),
-    'confirm': change.confirm,
+    'answer': change.answer?.name,
   };
 }
 
@@ -198,6 +198,7 @@ ServerEvent _serverEvent(Map<String, dynamic> e) {
       sharedWith: ids('shared_with'),
       confirmRequested: ids('confirm_requested'),
       confirmed: ids('confirmed'),
+      declined: ids('declined'),
       imported: e['imported'] as bool,
       recurring: occurrence != null,
     ),

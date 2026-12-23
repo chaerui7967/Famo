@@ -203,6 +203,15 @@ void main() {
       ], fixture('sync_request'));
     });
 
+    test('답은 이름으로 보낸다', () {
+      Object? sent(EventAnswer answer) => changeToJson(
+        EventChange(event: dentist, revision: 1, answer: answer),
+      )['answer'];
+      // 서버 함수 apply_change가 이 두 글자를 본다.
+      expect(sent(EventAnswer.confirmed), 'confirmed');
+      expect(sent(EventAnswer.declined), 'declined');
+    });
+
     test('받는 모양', () async {
       rpc = (_) => json(fixture('sync_response'));
       final result = await open().syncEvents(const []);

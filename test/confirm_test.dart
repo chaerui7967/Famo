@@ -43,6 +43,7 @@ CalendarEvent _event(
   Set<String> sharedWith = const {'me'},
   Set<String> requested = const {'me'},
   Set<String> confirmed = const {},
+  Set<String> declined = const {},
 }) => CalendarEvent(
   id: title,
   ownerId: owner,
@@ -52,6 +53,7 @@ CalendarEvent _event(
   sharedWith: sharedWith,
   confirmRequested: requested,
   confirmed: confirmed,
+  declined: declined,
 );
 
 void main() {
@@ -76,7 +78,20 @@ void main() {
     expect(find.textContaining('확인할 일정'), findsNothing);
 
     await _tap(tester, find.text('10:00 · 엄마'));
-    expect(find.text('확인한 일정이에요'), findsOneWidget);
+    expect(find.text('확인했다고 답했어요'), findsOneWidget);
+  });
+
+  testWidgets('못 간다고 답하고, 나중에 바꿀 수 있다', (tester) async {
+    await _open(tester, [_event('김장', 26)]);
+    await _tap(tester, find.textContaining('확인할 일정 1개'));
+    await _tap(tester, find.text('못 가요'));
+    expect(find.text('가족에게 못 간다고 알려 줄게요'), findsOneWidget);
+    expect(find.textContaining('확인할 일정'), findsNothing);
+
+    await _tap(tester, find.text('못 가요'));
+    expect(find.text('못 간다고 답했어요'), findsOneWidget);
+    await _tap(tester, find.text('확인했어요로 바꾸기'));
+    expect(find.text('공유됨'), findsOneWidget);
   });
 
   testWidgets('만든 사람은 누가 확인했는지 보고, 남은 가족에게 요청한다', (tester) async {
@@ -88,17 +103,19 @@ void main() {
         sharedWith: {'mom', 'dad', 'jiwoo'},
         requested: {'mom', 'dad'},
         confirmed: {'mom'},
+        declined: {'dad'},
       ),
     ]);
-    await _tap(tester, find.text('확인 1/2'));
+    await _tap(tester, find.text('못 가요 1'));
     expect(find.text('엄마 확인했어요'), findsOneWidget);
-    expect(find.text('아빠 아직 확인 전이에요'), findsOneWidget);
+    expect(find.text('아빠 못 간대요'), findsOneWidget);
     await _tap(tester, find.text('지우에게도 확인 요청하기'));
     expect(find.text('지우에게 확인을 요청했어요'), findsOneWidget);
-    expect(find.text('확인 1/3'), findsOneWidget);
+    expect(find.text('못 가요 1'), findsOneWidget);
 
     // 공유를 풀면 확인 목록에서도 빠진다.
-    await _tap(tester, find.text('확인 1/3'));
+    await _tap(tester, find.text('못 가요 1'));
+    expect(find.text('지우 아직 답이 없어요'), findsOneWidget);
     await _tap(tester, find.byKey(const ValueKey('share-mom')));
     expect(find.text('엄마 확인했어요'), findsNothing);
   });
@@ -123,7 +140,34 @@ void main() {
       textScale: 1.5,
     );
     await _tap(tester, find.textContaining('확인할 일정 1개'));
-    await _tap(tester, find.text('확인했어요'));
+    await _tap(tester, find.text('못 가요'));
     expect(find.textContaining('확인할 일정'), findsNothing);
+    // 아래 안내가 사라진 뒤에 누른다.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    // 답을 바꾸는 줄도 넘치지 않아야 한다.
+    await _tap(tester, find.text('못 가요'));
+    expect(find.text('확인했어요로 바꾸기'), findsOneWidget);
+  });
+
+  testWidgets('작은 화면에서 답 상태가 길어도 넘치지 않는다', (tester) async {
+    await _open(
+      tester,
+      [
+        _event(
+          '가족 저녁',
+          22,
+          owner: 'me',
+          sharedWith: {'mom', 'dad'},
+          requested: {'mom', 'dad'},
+          confirmed: {'mom'},
+          declined: {'dad'},
+        ),
+      ],
+      size: const Size(360, 640),
+      textScale: 1.5,
+    );
+    await _tap(tester, find.text('못 가요 1'));
+    expect(find.text('아빠 못 간대요'), findsOneWidget);
   });
 }

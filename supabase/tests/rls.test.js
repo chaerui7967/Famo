@@ -258,7 +258,7 @@ test('다른 사람의 재연결 코드는 가족을 만든 사람만 만든다'
 test('확인 요청: 받은 본인만 확인하고, 만든 사람이 누가 했는지 본다', async () => {
   const id = await addEvent(mom, [dad, kid]);
   await as(mom, 'select request_confirmation($1, $2)', [id, [dad.id, kid.id]]);
-  await as(dad, 'select confirm_event($1)', [id]);
+  await as(dad, 'select answer_event($1, false)', [id]);
   const state = async () =>
     Object.fromEntries(
       (await as(mom, 'select member_id, confirm_requested_at r, confirmed_at c from event_shares')).map(
@@ -268,7 +268,7 @@ test('확인 요청: 받은 본인만 확인하고, 만든 사람이 누가 했�
   assert.deepEqual(await state(), { [dad.id]: [true, true], [kid.id]: [true, false] });
 
   await denied(as(dad, 'select request_confirmation($1, $2)', [id, [kid.id]]));
-  await denied(as(stranger, 'select confirm_event($1)', [id]));
+  await denied(as(stranger, 'select answer_event($1, false)', [id]));
   await denied(as(dad, 'update event_shares set confirmed_at = now()'));
   await denied(
     as(mom, 'insert into event_shares (event_id, member_id, confirmed_at) values ($1, $2, now())', [
@@ -363,7 +363,7 @@ test('받은 사람은 내용만 고치고, 삭제와 공유 변경은 무시된
 test('공유만 바꾸면 가족이 고친 내용을 되돌리지 않고 확인 기록도 남는다', async () => {
   const c = change(mom, [dad]);
   await sync(mom, [c]);
-  await as(dad, 'select confirm_event($1)', [c.id]);
+  await as(dad, 'select answer_event($1, false)', [c.id]);
   await sync(dad, [{ ...c, title: '치과' }]);
   await sync(mom, [{ ...c, content_changed: false, shared_with: [dad.id, kid.id] }]);
   assert.deepEqual((await sync(kid)).events.map((e) => e.title), ['치과']);
@@ -410,7 +410,7 @@ test('확인 요청과 확인을 동기화로 주고받고, 받은 사람은 자
     return [e.confirm_requested, e.confirmed];
   };
   assert.deepEqual(await mine(dad), [[dad.id], []]);
-  const seen = { ...c, content_changed: false, shares_changed: false, confirm: true };
+  const seen = { ...c, content_changed: false, shares_changed: false, answer: 'confirmed' };
   assert.equal(await statusOf(dad, seen), 'saved');
   assert.deepEqual(await mine(dad), [[dad.id], [dad.id]]);
   assert.deepEqual(await mine(kid), [[kid.id], []]);
@@ -427,7 +427,7 @@ test('바뀌기 전 시각을 보고 누른 확인은 인정하지 않는다', a
   const c = change(mom, [dad]);
   await sync(mom, [{ ...c, request_confirmation: [dad.id] }]);
   await sync(mom, [{ ...c, end_date: '2026-12-25' }]);
-  const seen = { ...c, content_changed: false, confirm: true };
+  const seen = { ...c, content_changed: false, answer: 'confirmed' };
   assert.equal(await statusOf(dad, seen), 'saved');
   assert.deepEqual((await sync(dad)).events[0].confirmed, []);
   await sync(dad, [{ ...seen, end_date: '2026-12-25' }]);
@@ -437,6 +437,30 @@ test('바뀌기 전 시각을 보고 누른 확인은 인정하지 않는다', a
 test('가져온 일정도 고치지는 못하지만 확인은 할 수 있다', async () => {
   const c = change(mom, [dad], { imported: true });
   await sync(mom, [{ ...c, request_confirmation: [dad.id] }]);
-  await sync(dad, [{ ...c, content_changed: false, confirm: true }]);
+  await sync(dad, [{ ...c, content_changed: false, answer: 'confirmed' }]);
   assert.deepEqual((await sync(mom)).events[0].confirmed, [dad.id]);
+});
+
+test('못 간다고 답하고 바꿀 수 있고, 시각이 바뀌면 답이 지워진다', async () => {
+  const c = change(mom, [dad, kid]);
+  await sync(mom, [{ ...c, request_confirmation: [dad.id, kid.id] }]);
+  const answer = (who, answer, more) =>
+    sync(who, [{ ...c, content_changed: false, answer, ...more }]);
+  const state = async () => {
+    const [e] = (await sync(mom)).events;
+    return [e.confirmed, e.declined];
+  };
+  await answer(dad, 'declined');
+  await answer(kid, 'confirmed');
+  assert.deepEqual(await state(), [[kid.id], [dad.id]]);
+  // 다른 가족의 답은 받은 사람끼리 보이지 않는다.
+  assert.deepEqual((await sync(kid)).events[0].declined, []);
+
+  await answer(dad, 'confirmed');
+  await answer(kid, 'declined');
+  assert.deepEqual(await state(), [[dad.id], [kid.id]]);
+  await sync(mom, [{ ...c, end_date: '2026-12-25' }]);
+  assert.deepEqual(await state(), [[], []]);
+  await denied(as(stranger, 'select answer_event($1, true)', [c.id]));
+  await denied(as(dad, 'update event_shares set declined = true'));
 });

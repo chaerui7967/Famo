@@ -140,12 +140,17 @@ class PreviewServer implements FamilyServer {
     return 'RECNN-34567';
   }
 
-  /// 내가 요청한 확인은 다음 동기화부터 가족이 한 명씩 확인한 것으로 한다.
-  Set<String> _confirmOneMore(CalendarEvent e, List<EventChange> changes) {
-    final justSent = changes.any((c) => c.event.id == e.id);
-    final waiting = e.confirmRequested.difference(e.confirmed);
-    if (justSent || waiting.isEmpty) return e.confirmed;
-    return {...e.confirmed, waiting.first};
+  /// 내가 요청하면 다음 동기화부터 가족이 한 명씩 답한 것으로 한다.
+  /// 지우는 못 간다고 답한다.
+  CalendarEvent _answerOneMore(CalendarEvent e, List<EventChange> changes) {
+    final waiting = e.confirmRequested
+        .difference(e.confirmed)
+        .difference(e.declined);
+    if (waiting.isEmpty || changes.any((c) => c.event.id == e.id)) return e;
+    final who = waiting.first;
+    return who == 'jiwoo'
+        ? e.copyWith(declined: {...e.declined, who})
+        : e.copyWith(confirmed: {...e.confirmed, who});
   }
 
   /// 저장소에 있는 것을 서버 목록인 것처럼 돌려준다.
@@ -167,11 +172,7 @@ class PreviewServer implements FamilyServer {
       events: [
         for (final e in events)
           if (!deleted.contains(e.id))
-            ServerEvent(
-              e.ownerId == 'me'
-                  ? e.copyWith(confirmed: _confirmOneMore(e, changes))
-                  : e,
-            ),
+            ServerEvent(e.ownerId == 'me' ? _answerOneMore(e, changes) : e),
         if (family == sampleFamily &&
             ++_syncs > 1 &&
             !events.any((e) => e.id == 'preview-mom'))

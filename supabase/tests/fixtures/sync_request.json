@@ -22,7 +22,7 @@
     "request_confirmation": [
       "00000000-0000-4000-8000-000000000002"
     ],
-    "confirm": false
+    "answer": null
   },
   {
     "id": "00000000-0000-4000-8000-0000000000a2",
@@ -45,6 +45,6 @@
       "00000000-0000-4000-8000-000000000002"
     ],
     "request_confirmation": [],
-    "confirm": false
+    "answer": null
   }
 ]

@@ -53,16 +53,18 @@ class _Server {
         ? e.sharedWith
         : old.sharedWith;
     final moved = old != null && !content.samePeriodAs(old);
-    final confirmed = {
-      for (final id in old?.confirmed ?? const <String>{})
-        if (!moved || id == me) id,
-      if (c.confirm && content.samePeriodAs(e)) me,
+    final answer = content.samePeriodAs(e) ? c.answer : null;
+    Set<String> answers(Set<String>? old, EventAnswer kind) => {
+      for (final id in old ?? const <String>{})
+        if (id == me ? answer == null : !moved) id,
+      if (answer == kind) me,
     };
     events[e.id] = ServerEvent(
       content.copyWith(
         sharedWith: shares,
         confirmRequested: {...?old?.confirmRequested, ...c.requestConfirmation},
-        confirmed: confirmed,
+        confirmed: answers(old?.confirmed, EventAnswer.confirmed),
+        declined: answers(old?.declined, EventAnswer.declined),
       ),
       seriesId: c.seriesId,
       occurrenceStart: c.occurrenceStart,
@@ -287,7 +289,7 @@ void main() {
       );
       await both();
       expect((await dad.only()).waitsFor('dad'), isTrue);
-      await dad.db.confirmEvent('a', 'dad');
+      await dad.db.answerEvent('a', 'dad');
       expect((await dad.only()).waitsFor('dad'), isFalse);
       await dad.sync();
       await mom.sync();
@@ -306,12 +308,33 @@ void main() {
       expect((await dad.only()).waitsFor('dad'), isFalse);
       await mom.db.requestConfirmation('a', {'dad'});
       await both();
-      await dad.db.confirmEvent('a', 'dad');
+      await dad.db.answerEvent('a', 'dad');
       await dad.sync();
       await mom.db.setShares('a', {'dad', 'kid'});
       await mom.sync();
       expect((await mom.only()).confirmed, {'dad'});
       expect((await mom.only()).confirmRequested, {'dad'});
+    });
+
+    test('못 간다고 답하고, 답을 바꾸면 바뀐 답만 남는다', () async {
+      await mom.db.saveEvent(
+        event('a', sharedWith: {'dad'}).copyWith(confirmRequested: {'dad'}),
+      );
+      await both();
+      await dad.db.answerEvent('a', 'dad', declined: true);
+      await dad.sync();
+      await mom.sync();
+      var e = await mom.only();
+      expect(e.declined, {'dad'});
+      expect(e.confirmed, isEmpty);
+      expect((await dad.only()).waitsFor('dad'), isFalse);
+
+      await dad.db.answerEvent('a', 'dad');
+      await dad.sync();
+      await mom.sync();
+      e = await mom.only();
+      expect(e.declined, isEmpty);
+      expect(e.confirmed, {'dad'});
     });
 
     test('시간이 바뀌면 다시 묻고, 바뀌기 전 시간을 본 확인은 버린다', () async {
@@ -322,7 +345,7 @@ void main() {
       await mom.db.saveEvent(first);
       await both();
       // 아빠가 인터넷 없이 확인하는 동안 엄마가 시간을 옮긴다.
-      await dad.db.confirmEvent('a', 'dad');
+      await dad.db.answerEvent('a', 'dad');
       await mom.db.saveEvent(
         (await mom.only()).copyWith(end: DateTime(2026, 12, 24, 15)),
       );
@@ -334,7 +357,7 @@ void main() {
       await mom.sync();
       expect((await mom.only()).confirmed, isEmpty);
 
-      await dad.db.confirmEvent('a', 'dad');
+      await dad.db.answerEvent('a', 'dad');
       await dad.sync();
       await mom.sync();
       expect((await mom.only()).confirmed, {'dad'});
@@ -386,7 +409,7 @@ void main() {
       await mom.sync();
       await dad.sync();
       final asked = (await dad.events()).where((e) => e.waitsFor('dad'));
-      await dad.db.confirmEvent(asked.single.id, 'dad');
+      await dad.db.answerEvent(asked.single.id, 'dad');
       await dad.sync();
       await mom.sync();
       expect(await dad.titles(), hasLength(2));

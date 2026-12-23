@@ -59,9 +59,17 @@ class MemoryEventStore implements EventStore {
   });
 
   @override
-  Future<void> confirmEvent(String eventId, String myId) async => _change(() {
+  Future<void> answerEvent(
+    String eventId,
+    String myId, {
+    bool declined = false,
+  }) async => _change(() {
     final e = _events[eventId]!;
-    _events[eventId] = e.copyWith(confirmed: {...e.confirmed, myId});
+    final others = e.confirmed.difference({myId});
+    _events[eventId] = e.copyWith(
+      confirmed: declined ? others : {...others, myId},
+      declined: declined ? {myId} : {},
+    );
   });
 
   Family? family;

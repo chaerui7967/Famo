@@ -10,7 +10,7 @@ class EventChange {
     this.contentChanged = true,
     this.sharesChanged = true,
     this.requestConfirmation = const {},
-    this.confirm = false,
+    this.answer,
     this.deleted = false,
     this.seriesId,
     this.occurrenceStart,
@@ -28,14 +28,16 @@ class EventChange {
   /// 새로 확인을 요청할 가족. 내 일정에만 있다.
   final Set<String> requestConfirmation;
 
-  /// 받은 일정을 내가 확인했는지. [event]의 날짜와 시각을 보고 확인한 것이다.
-  final bool confirm;
+  /// 받은 일정에 내가 새로 한 답. [event]의 날짜와 시각을 보고 답한 것이다.
+  final EventAnswer? answer;
   final bool deleted;
 
   /// 가져온 반복 일정에만 있다.
   final String? seriesId;
   final DateTime? occurrenceStart;
 }
+
+enum EventAnswer { confirmed, declined }
 
 enum ChangeStatus {
   saved,
