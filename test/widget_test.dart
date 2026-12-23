@@ -90,6 +90,7 @@ void main() {
                 ownerId: '$i',
                 title: '아주 길어서 한 줄에 다 들어가지 않는 일정 이름 $i',
                 start: day,
+                end: day,
                 sharedWith: const {'0'},
               ),
           ],
@@ -106,12 +107,19 @@ void main() {
 
   test('나에게 공유하지 않은 가족 일정은 이름을 켜도 나오지 않는다', () {
     final events = [
-      CalendarEvent(id: 'a', ownerId: 'mom', title: '비공개', start: _today),
+      CalendarEvent(
+        id: 'a',
+        ownerId: 'mom',
+        title: '비공개',
+        start: _today,
+        end: _today,
+      ),
       CalendarEvent(
         id: 'b',
         ownerId: 'mom',
         title: '아빠에게만',
         start: _today,
+        end: _today,
         sharedWith: const {'dad'},
       ),
       CalendarEvent(
@@ -119,6 +127,7 @@ void main() {
         ownerId: 'mom',
         title: '나에게',
         start: _today,
+        end: _today,
         sharedWith: const {'me'},
       ),
     ];

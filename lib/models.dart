@@ -1,3 +1,4 @@
+import 'dates.dart';
 import 'theme.dart';
 
 class Member {
@@ -13,7 +14,8 @@ class Member {
   final String alias;
   final int colorIndex;
 
-  String get initial => alias.isEmpty ? '?' : String.fromCharCode(alias.runes.first);
+  String get initial =>
+      alias.isEmpty ? '?' : String.fromCharCode(alias.runes.first);
   MemberColor get color => memberColors[colorIndex % memberColors.length];
 }
 
@@ -23,6 +25,7 @@ class CalendarEvent {
     required this.ownerId,
     required this.title,
     required this.start,
+    required this.end,
     this.allDay = false,
     this.sharedWith = const {},
   });
@@ -33,13 +36,13 @@ class CalendarEvent {
 
   /// 휴대폰 시간대 기준. 종일 일정은 날짜만 쓴다.
   final DateTime start;
+
+  /// 종일 일정이면 마지막 날(그날 포함).
+  final DateTime end;
   final bool allDay;
   final Set<String> sharedWith;
 
-  String get timeLabel => allDay
-      ? '하루 종일'
-      : '${start.hour.toString().padLeft(2, '0')}:'
-            '${start.minute.toString().padLeft(2, '0')}';
+  String get timeLabel => allDay ? '하루 종일' : timeText(start);
 }
 
 /// 홈에 보일 일정을 고른다. [shownMemberIds]는 이름이 켜진 구성원이다.

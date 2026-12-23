@@ -32,9 +32,8 @@ class HomeHeader extends StatelessWidget {
       value: SystemUiOverlayStyle.light,
       child: Material(
         color: FamoColors.primary,
-        textStyle: DefaultTextStyle.of(
-          context,
-        ).style.copyWith(color: Colors.white),
+        textStyle: DefaultTextStyle.of(context).style
+            .copyWith(color: Colors.white),
         child: SafeArea(
           bottom: false,
           child: Padding(
@@ -125,7 +124,7 @@ class HomeHeader extends StatelessWidget {
                               ? memberColors[0].text
                               : Colors.white,
                           textStyle: const TextStyle(
-                            fontFamily: 'IBMPlexSansKR',
+                            fontFamily: famoFont,
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
                           ),

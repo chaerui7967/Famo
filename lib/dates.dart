@@ -8,6 +8,10 @@ int weekdayIndex(DateTime d) => d.weekday % 7;
 String dayLabel(DateTime d) =>
     '${d.month}월 ${d.day}일 ${weekdayNames[weekdayIndex(d)]}요일';
 
+String timeText(DateTime d) =>
+    '${d.hour.toString().padLeft(2, '0')}:'
+    '${d.minute.toString().padLeft(2, '0')}';
+
 /// 그 달을 덮는 날짜들. 일요일에 시작하고 길이는 7의 배수다.
 List<DateTime> monthCells(DateTime month) {
   final lead = weekdayIndex(DateTime(month.year, month.month));

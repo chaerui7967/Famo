@@ -45,6 +45,7 @@ CalendarEvent _event(
   ownerId: ownerId,
   title: title,
   start: DateTime(2026, 12, day, hour ?? 0, minute),
+  end: DateTime(2026, 12, day, hour == null ? 0 : hour + 1, minute),
   allDay: hour == null,
   sharedWith: sharedWith,
 );

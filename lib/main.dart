@@ -20,6 +20,9 @@ class FamoApp extends StatelessWidget {
       title: 'famo',
       debugShowCheckedModeBanner: false,
       theme: famoTheme(),
+      locale: const Locale('ko'),
+      supportedLocales: const [Locale('ko')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: HomeScreen(
         myId: sampleMyId,
         members: sampleMembers,

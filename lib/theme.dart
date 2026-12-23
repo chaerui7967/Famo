@@ -15,6 +15,8 @@ abstract final class FamoColors {
   static const outsideMonth = Color(0xFF6D7290);
   static const selectedDay = Color(0xFFECEEFB);
   static const moreText = Color(0xFF434863);
+  static const fieldBorder = Color(0xFF8B90AD);
+  static const barrier = Color(0x8C121530);
   static const sharedBadge = Color(0xFFE7E9FB);
 }
 
@@ -40,8 +42,10 @@ const memberColors = [
   MemberColor(Color(0xFF4A5568), Color(0xFFE1E5EC), Color(0xFF343D4C)),
 ];
 
+const famoFont = 'IBMPlexSansKR';
+
 ThemeData famoTheme() => ThemeData(
-  fontFamily: 'IBMPlexSansKR',
+  fontFamily: famoFont,
   scaffoldBackgroundColor: FamoColors.listBackground,
   colorScheme: ColorScheme.fromSeed(
     seedColor: FamoColors.primary,

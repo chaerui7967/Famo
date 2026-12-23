@@ -108,8 +108,7 @@ class MonthGrid extends StatelessWidget {
       key: ValueKey(day),
       button: true,
       selected: isSelected,
-      label:
-          '${dayLabel(day)}${isToday ? ', 오늘' : ''}, 일정 ${events.length}개',
+      label: '${dayLabel(day)}${isToday ? ', 오늘' : ''}, 일정 ${events.length}개',
       excludeSemantics: true,
       onTap: () => onSelect(day),
       child: InkWell(

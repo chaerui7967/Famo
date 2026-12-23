@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../dates.dart';
+import '../event/new_event_sheet.dart';
 import '../models.dart';
 import '../theme.dart';
 import 'home_header.dart';
@@ -32,6 +33,9 @@ class _HomeScreenState extends State<HomeScreen> {
   late DateTime _selected = _today;
   late Set<String> _shown = {widget.myId};
 
+  // TODO: 휴대폰 저장소를 붙이기 전까지는 앱을 끄면 새 일정이 사라진다.
+  late final List<CalendarEvent> _events = [...widget.events];
+
   DateTime get _today => dateOnly(widget.today ?? DateTime.now());
   bool get _allOn => widget.members.every((m) => _shown.contains(m.id));
 
@@ -56,11 +60,34 @@ class _HomeScreenState extends State<HomeScreen> {
     return names.isEmpty ? '선택 없음' : names.join(', ');
   }
 
-  // TODO: 새 일정, 상세, 가져오기 화면을 만들면 그 화면으로 연결한다.
-  void _notReady(String name) {
+  Future<void> _addEvent() async {
+    final event = await showNewEventSheet(
+      context,
+      date: _selected,
+      myId: widget.myId,
+      members: widget.members,
+    );
+    if (event == null || !mounted) return;
+    // 방금 만든 일정이 바로 보이게 그 날짜로 옮기고 내 일정을 켠다.
+    setState(() {
+      _events.add(event);
+      _selected = dateOnly(event.start);
+      _shown = {..._shown, widget.myId};
+    });
+    final names = widget.members
+        .where((m) => event.sharedWith.contains(m.id))
+        .map((m) => m.alias)
+        .join(', ');
+    _say(names.isEmpty ? '일정을 저장했어요' : '$names에게 공유했어요');
+  }
+
+  // TODO: 상세, 가져오기 화면을 만들면 그 화면으로 연결한다.
+  void _notReady(String name) => _say('$name 화면은 아직 준비 중이에요.');
+
+  void _say(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$name 화면은 아직 준비 중이에요.')));
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -68,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final membersById = {for (final m in widget.members) m.id: m};
     final byDay = <DateTime, List<CalendarEvent>>{};
     for (final e in visibleEvents(
-      widget.events,
+      _events,
       myId: widget.myId,
       shownMemberIds: _shown,
     )) {
@@ -86,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-          onPressed: () => _notReady('새 일정'),
+          onPressed: _addEvent,
           child: const Icon(Icons.add, size: 30),
         ),
       ),
