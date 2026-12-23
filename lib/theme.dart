@@ -12,6 +12,7 @@ abstract final class FamoColors {
   static const headerButton = Color(0xFF4555D6);
   static const headerSubText = Color(0xFFD9DEFC);
   static const holiday = Color(0xFFC4264F);
+  static const deleteText = Color(0xFFB01F45);
   static const outsideMonth = Color(0xFF6D7290);
   static const selectedDay = Color(0xFFECEEFB);
   static const moreText = Color(0xFF434863);

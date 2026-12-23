@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../dates.dart';
-import '../event/new_event_sheet.dart';
+import '../event/event_detail_sheet.dart';
+import '../event/event_form_sheet.dart';
 import '../models.dart';
 import '../theme.dart';
 import 'home_header.dart';
@@ -54,10 +56,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String get _viewingLabel {
     if (_shown.length == 1 && _shown.contains(widget.myId)) return '내 일정만';
     if (_allOn) return '가족 모두';
-    final names = widget.members
-        .where((m) => _shown.contains(m.id))
-        .map((m) => m.alias);
-    return names.isEmpty ? '선택 없음' : names.join(', ');
+    final names = aliasesOf(widget.members, _shown);
+    return names.isEmpty ? '선택 없음' : names;
   }
 
   Future<void> _addEvent() async {
@@ -74,14 +74,51 @@ class _HomeScreenState extends State<HomeScreen> {
       _selected = dateOnly(event.start);
       _shown = {..._shown, widget.myId};
     });
-    final names = widget.members
-        .where((m) => event.sharedWith.contains(m.id))
-        .map((m) => m.alias)
-        .join(', ');
+    final names = aliasesOf(widget.members, event.sharedWith);
     _say(names.isEmpty ? '일정을 저장했어요' : '$names에게 공유했어요');
   }
 
-  // TODO: 상세, 가져오기 화면을 만들면 그 화면으로 연결한다.
+  void _replace(CalendarEvent event) {
+    final i = _events.indexWhere((e) => e.id == event.id);
+    if (i >= 0) setState(() => _events[i] = event);
+  }
+
+  Future<void> _openEvent(CalendarEvent opened) async {
+    var event = opened;
+    final action = await showEventDetailSheet(
+      context,
+      event: event,
+      myId: widget.myId,
+      members: widget.members,
+      onChanged: (e) {
+        event = e;
+        _replace(e);
+      },
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case EventAction.edit:
+        final edited = await showEditEventSheet(context, event);
+        if (edited == null || !mounted) return;
+        _replace(edited);
+        setState(() => _selected = dateOnly(edited.start));
+        _say('일정을 수정했어요');
+      case EventAction.delete:
+        setState(() => _events.removeWhere((e) => e.id == event.id));
+        _say('일정을 삭제했어요');
+      case EventAction.send:
+        final box = context.findRenderObject()! as RenderBox;
+        await SharePlus.instance.share(
+          ShareParams(
+            text: event.shareText,
+            // iOS는 공유 창이 나올 위치가 없으면 실패할 수 있다.
+            sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+          ),
+        );
+    }
+  }
+
+  // TODO: 가져오기 화면을 만들면 그 화면으로 연결한다.
   void _notReady(String name) => _say('$name 화면은 아직 준비 중이에요.');
 
   void _say(String message) {
@@ -196,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             : _AgendaTile(
                                 event: agenda[i],
                                 owner: membersById[agenda[i].ownerId]!,
-                                onTap: () => _notReady('일정 상세'),
+                                onTap: () => _openEvent(agenda[i]),
                               ),
                       ),
                     ),

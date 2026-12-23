@@ -1,4 +1,4 @@
-import 'package:famo/event/new_event_sheet.dart';
+import 'package:famo/event/event_form_sheet.dart';
 import 'package:famo/main.dart';
 import 'package:famo/models.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -42,8 +42,46 @@ class CalendarEvent {
   final bool allDay;
   final Set<String> sharedWith;
 
+  CalendarEvent copyWith({
+    String? title,
+    DateTime? start,
+    DateTime? end,
+    bool? allDay,
+    Set<String>? sharedWith,
+  }) => CalendarEvent(
+    id: id,
+    ownerId: ownerId,
+    title: title ?? this.title,
+    start: start ?? this.start,
+    end: end ?? this.end,
+    allDay: allDay ?? this.allDay,
+    sharedWith: sharedWith ?? this.sharedWith,
+  );
+
   String get timeLabel => allDay ? '하루 종일' : timeText(start);
+
+  /// 예: 12월 25일 금요일 18:00~19:00
+  String get periodLabel {
+    final sameDay = dateOnly(start) == dateOnly(end);
+    if (allDay) {
+      return sameDay
+          ? '${dayLabel(start)} 하루 종일'
+          : '${dayLabel(start)} ~ ${dayLabel(end)}';
+    }
+    final from = '${dayLabel(start)} ${timeText(start)}';
+    if (start == end) return from;
+    return sameDay
+        ? '$from~${timeText(end)}'
+        : '$from ~ ${dayLabel(end)} ${timeText(end)}';
+  }
+
+  /// 카카오톡 등으로 보낼 글.
+  String get shareText => '$title\n${start.year}년 $periodLabel';
 }
+
+/// [ids]에 든 사람의 별칭을 가족 순서대로 잇는다. 없으면 빈 문자열이다.
+String aliasesOf(Iterable<Member> members, Set<String> ids) =>
+    members.where((m) => ids.contains(m.id)).map((m) => m.alias).join(', ');
 
 /// 홈에 보일 일정을 고른다. [shownMemberIds]는 이름이 켜진 구성원이다.
 ///
