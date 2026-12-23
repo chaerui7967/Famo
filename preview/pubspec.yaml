@@ -1,0 +1,16 @@
+name: famo_preview
+description: 휴대폰 없이 브라우저에서 famo 화면을 보는 미리보기. 배포하지 않는다.
+publish_to: 'none'
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  drift_flutter: ^0.3.1
+  famo:
+    path: ..
+
+flutter:
+  uses-material-design: true

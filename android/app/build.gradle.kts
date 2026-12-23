@@ -4,12 +4,20 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// 가족 소식 알림에 쓰는 Firebase 설정. 없으면 그 알림만 빼고 빌드한다(supabase/README.md).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.chaerui.famo"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications가 37 이상을 요구한다.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications의 예약 알림에 필요하다.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -42,6 +50,10 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 
 flutter {
