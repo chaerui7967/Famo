@@ -58,3 +58,9 @@ key.properties
 google-services.json
 GoogleService-Info.plist
 *firebase-adminsdk*.json
+
+# 배포용 설치 파일
+/dist/
+
+# 아이폰 자동 재설치 상태
+/.ios-reinstall/
