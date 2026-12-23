@@ -277,3 +277,7 @@ grant execute on function private.notify_cancelled(uuid), public.register_push_t
   to authenticated;
 grant execute on function public.take_notifications(uuid),
   public.finish_notifications(uuid, uuid[], text[]) to service_role;
+
+-- 권한을 주지 않은 데 더해 한 겹 더 막는다. 위 함수들은 소유자 권한으로 돌아 영향을 받지 않는다.
+alter table private.push_tokens enable row level security;
+alter table private.notifications enable row level security;
