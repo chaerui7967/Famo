@@ -114,6 +114,18 @@ void main() {
     expect(find.text('공유됨'), findsOneWidget);
   });
 
+  testWidgets('날짜를 고른 뒤 키보드가 다시 올라오지 않는다', (tester) async {
+    await _openFromHome(tester);
+    await tester.enterText(find.byType(TextField).first, '김장');
+    expect(tester.testTextInput.isVisible, isTrue);
+    await _tapVisible(tester, find.byIcon(Icons.calendar_today_outlined));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('김장'), findsOneWidget);
+  });
+
   testWidgets('저장에 실패하면 저장했다고 하지 않고 알린다', (tester) async {
     _size(tester, const Size(390, 844));
     final store = MemoryEventStore.sample()..failWrites = true;

@@ -272,12 +272,18 @@ class PickerField extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
+  /// 고르는 창을 닫은 뒤 키보드가 다시 올라와 아래 버튼을 가리지 않게 한다.
+  void _tap() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    onTap();
+  }
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: '$label, $value',
     excludeSemantics: true,
-    onTap: onTap,
+    onTap: _tap,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -287,7 +293,7 @@ class PickerField extends StatelessWidget {
           shape: fieldBorder(FamoColors.fieldBorder, 1),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: onTap,
+            onTap: _tap,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Row(
