@@ -63,6 +63,17 @@ class Family {
   bool get isSolo => id.isEmpty;
 }
 
+/// 검색으로 찾은 장소. 이름이 없는 곳은 [name]에 주소가 들어온다.
+class Place {
+  const Place({required this.name, this.address = ''});
+
+  final String name;
+  final String address;
+
+  /// 일정의 장소 칸에 적을 글.
+  String get text => address.isEmpty ? name : '$name, $address';
+}
+
 class CalendarEvent {
   const CalendarEvent({
     required this.id,

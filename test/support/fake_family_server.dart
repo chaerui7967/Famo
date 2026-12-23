@@ -14,6 +14,9 @@ class FakeFamilyServer implements FamilyServer {
   /// 동기화할 때 받을 가족 일정.
   List<CalendarEvent> events = [];
 
+  /// 장소를 찾으면 받을 결과.
+  List<Place> places = [];
+
   T _answer<T>(String call, T Function() value) {
     calls.add(call);
     if (error case final e?) throw FamilyException(e);
@@ -71,6 +74,10 @@ class FakeFamilyServer implements FamilyServer {
   @override
   Future<String> createReconnectCode(String memberId) async =>
       _answer('reconnect $memberId', () => 'FGHJK-34567');
+
+  @override
+  Future<List<Place>> searchPlaces(String query) async =>
+      _answer('places $query', () => places);
 
   @override
   Future<SyncResult> syncEvents(List<EventChange> changes) async => _answer(

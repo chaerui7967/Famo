@@ -125,6 +125,7 @@ class SheetTextField extends StatelessWidget {
     this.multiline = false,
     this.maxLength,
     this.code = false,
+    this.onChanged,
   });
 
   final String label;
@@ -135,6 +136,7 @@ class SheetTextField extends StatelessWidget {
 
   /// 초대 코드처럼 대문자로 적는 칸.
   final bool code;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -146,6 +148,7 @@ class SheetTextField extends StatelessWidget {
         child: TextField(
           key: ValueKey('input-$label'),
           controller: controller,
+          onChanged: onChanged,
           minLines: multiline ? 2 : 1,
           maxLines: multiline ? 5 : 1,
           textInputAction: multiline

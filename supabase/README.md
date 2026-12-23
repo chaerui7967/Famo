@@ -4,7 +4,8 @@
 규칙의 기준은 [docs/HANDOFF.md](../docs/HANDOFF.md) 3번과 5번이다.
 
 - `migrations/`: 표, 권한, 함수. **이미 서버에 적용한 파일은 고치지 말고 새 파일을 더한다.**
-- `tests/`: 권한 테스트. 공유하지 않은 일정이 보이지 않는지 등을 확인한다.
+- `functions/search-places/`: 장소 자동완성. 공공데이터에서 주소, 식당, 카페를 찾는다.
+- `tests/`: 권한과 장소 검색 테스트. 공유하지 않은 일정이 보이지 않는지 등을 확인한다.
 
 ## 처음 만들기
 
@@ -16,6 +17,21 @@
 **Secret key(service_role)와 데이터베이스 비밀번호는 앱, 저장소, AI 대화에 넣지 않는다.** 이 값이 있으면 모든 가족의 비공개 일정을 볼 수 있다.
 
 무료 프로젝트는 일주일 정도 거의 쓰지 않으면 멈출 수 있다. 멈추면 Supabase 화면에서 다시 켠다.
+
+## 장소 자동완성 켜기
+
+하지 않아도 앱은 그대로 쓸 수 있고 추천만 나오지 않는다. 모두 무료다.
+
+1. [주소기반산업지원서비스](https://business.juso.go.kr)에서 **도로명주소 검색 API**의 승인키를 신청한다. 개발용 키는 사용 기간이 정해져 있을 수 있으니 신청 화면에서 확인한다.
+2. [공공데이터포털](https://www.data.go.kr)에 가입하고 두 데이터에서 **활용신청**을 누른다. 인증키 하나를 같이 쓴다.
+   - [행정안전부_식품_일반음식점 조회서비스](https://www.data.go.kr/data/15154916/openapi.do) (하루 3,000건)
+   - [행정안전부_식품_휴게음식점 조회서비스](https://www.data.go.kr/data/15154921/openapi.do) (하루 1,000건)
+3. Supabase 화면의 **Edge Functions > Secrets**에 두 값을 넣는다.
+   - `JUSO_KEY`: 1번의 승인키
+   - `DATA_GO_KR_KEY`: 2번의 인증키. Encoding과 Decoding 두 가지로 나오면 **Decoding** 키를 넣는다.
+4. **Edge Functions > Deploy a new function > Via Editor**를 누르고, 이름을 `search-places`로 정한 뒤 `functions/search-places/index.ts`의 내용을 모두 붙여 넣고 배포한다. JWT 확인(Verify JWT)은 켜 둔다.
+
+키는 Supabase에만 넣고 앱, 저장소, AI 대화에 넣지 않는다. 추천이 나오지 않으면 함수의 Logs에서 `juso: E0001`(승인키 오류), `HTTP 403`(인증키나 활용신청 문제) 등을 확인한다.
 
 ## 테스트
 

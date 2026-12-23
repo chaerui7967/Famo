@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../dates.dart';
 import '../models.dart';
 import '../theme.dart';
+import 'place_field.dart';
 import 'sheet.dart';
 
 /// 새 일정 창을 연다. 저장하면 일정을, 그냥 닫으면 null을 돌려준다.
@@ -12,6 +13,7 @@ Future<CalendarEvent?> showNewEventSheet(
   required DateTime date,
   required String myId,
   required List<Member> members,
+  PlaceSearch? searchPlaces,
 }) => showFamoSheet(
   context,
   (_) => EventFormSheet(
@@ -24,14 +26,19 @@ Future<CalendarEvent?> showNewEventSheet(
     ),
     isNew: true,
     family: members.where((m) => m.id != myId).toList(),
+    searchPlaces: searchPlaces,
   ),
 );
 
 /// 일정 수정 창을 연다. 공유 대상은 상세 화면에서 바꾼다.
 Future<CalendarEvent?> showEditEventSheet(
   BuildContext context,
-  CalendarEvent event,
-) => showFamoSheet(context, (_) => EventFormSheet(draft: event, isNew: false));
+  CalendarEvent event, {
+  PlaceSearch? searchPlaces,
+}) => showFamoSheet(
+  context,
+  (_) => EventFormSheet(draft: event, isNew: false, searchPlaces: searchPlaces),
+);
 
 class EventFormSheet extends StatefulWidget {
   const EventFormSheet({
@@ -39,6 +46,7 @@ class EventFormSheet extends StatefulWidget {
     required this.draft,
     required this.isNew,
     this.family = const [],
+    this.searchPlaces,
   });
 
   final CalendarEvent draft;
@@ -46,6 +54,9 @@ class EventFormSheet extends StatefulWidget {
 
   /// 나를 뺀 가족. 새 일정에서만 고른다.
   final List<Member> family;
+
+  /// 장소 추천. 없으면 직접 적기만 한다.
+  final PlaceSearch? searchPlaces;
 
   @override
   State<EventFormSheet> createState() => _EventFormSheetState();
@@ -207,12 +218,7 @@ class _EventFormSheetState extends State<EventFormSheet> {
           ),
           const SizedBox(height: 14),
         ],
-        SheetTextField(
-          label: '장소',
-          hint: '예: 한정식집 2층',
-          controller: _place,
-          maxLength: maxPlaceLength,
-        ),
+        PlaceField(controller: _place, search: widget.searchPlaces),
         const SizedBox(height: 14),
         SheetTextField(
           label: '메모',

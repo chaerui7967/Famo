@@ -40,4 +40,7 @@ abstract interface class FamilyServer {
 
   /// [changes]를 저장하고 지금 볼 수 있는 일정 전체를 받는다.
   Future<SyncResult> syncEvents(List<EventChange> changes);
+
+  /// 이름이나 주소로 장소를 찾는다.
+  Future<List<Place>> searchPlaces(String query);
 }

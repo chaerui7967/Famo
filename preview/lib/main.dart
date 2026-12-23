@@ -140,6 +140,22 @@ class PreviewServer implements FamilyServer {
     return 'RECNN-34567';
   }
 
+  /// 지어낸 장소다. 실제 앱은 전국 주소, 식당, 카페에서 찾는다.
+  @override
+  Future<List<Place>> searchPlaces(String query) async {
+    await _wait();
+    const places = [
+      Place(name: '한정식 예시점', address: '서울특별시 강남구 예시로 12'),
+      Place(name: '한정식 견본', address: '경기도 성남시 분당구 견본로 34, 2층'),
+      Place(name: '한마음치과빌딩', address: '서울특별시 송파구 보기로 56'),
+      Place(name: '카페 한낮', address: '서울특별시 마포구 예시로 7'),
+    ];
+    return [
+      for (final p in places)
+        if (query.split(' ').every(p.text.contains)) p,
+    ];
+  }
+
   /// 내가 요청하면 다음 동기화부터 가족이 한 명씩 답한 것으로 한다.
   /// 지우는 못 간다고 답한다.
   CalendarEvent _answerOneMore(CalendarEvent e, List<EventChange> changes) {

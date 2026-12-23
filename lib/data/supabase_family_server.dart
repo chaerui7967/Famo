@@ -82,6 +82,20 @@ class SupabaseFamilyServer implements FamilyServer {
     ),
   );
 
+  /// supabase/functions/search-places를 부른다.
+  @override
+  Future<List<Place>> searchPlaces(String query) => _guard(() async {
+    final response = await _client.functions.invoke(
+      'search-places',
+      body: {'query': query},
+    );
+    final places = (response.data as Map<String, dynamic>)['places'] as List;
+    return [
+      for (final p in places.cast<Map<String, dynamic>>())
+        Place(name: p['name'] as String, address: p['address'] as String),
+    ];
+  });
+
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
       return await action();
@@ -103,6 +117,8 @@ FamilyError familyErrorOf(Object error) => switch (error) {
   PostgrestException() => FamilyError.unknown,
   AuthRetryableFetchException() => FamilyError.offline,
   AuthException() => FamilyError.unknown,
+  // 서버 함수가 답은 했지만 실패했다. 닿지 못했으면 status가 0이다.
+  FunctionException(status: != 0) => FamilyError.unknown,
   // http 패키지의 ClientException과 SocketException. 플랫폼마다 종류가 다르다.
   Exception() => FamilyError.offline,
   _ => FamilyError.unknown,

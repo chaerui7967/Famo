@@ -48,7 +48,9 @@ void main() {
           },
         });
       }
-      if (path.startsWith('/rest/v1/rpc/')) return rpc(request);
+      if (path.startsWith('/rest/v1/rpc/') || path.startsWith('/functions/')) {
+        return rpc(request);
+      }
       return switch (path) {
         '/rest/v1/member_logins' => json([
           {'member_id': 'm2'},
@@ -148,6 +150,26 @@ void main() {
     }
     await expectLater(
       open(offline: true).join('ABCDE23456'),
+      fails(FamilyError.offline),
+    );
+  });
+
+  test('장소를 찾는다', () async {
+    rpc = (_) => json({
+      'places': [
+        {'name': '한정식집', 'address': '서울 1'},
+        {'name': '서울 2', 'address': ''},
+      ],
+    });
+    final server = open();
+    final places = await server.searchPlaces('한정식');
+    expect(requests.last, '/functions/v1/search-places {"query":"한정식"}');
+    expect(places.map((p) => p.text), ['한정식집, 서울 1', '서울 2']);
+
+    rpc = (_) => json({'error': 'search_failed'}, 502);
+    await expectLater(server.searchPlaces('한정식'), fails(FamilyError.unknown));
+    await expectLater(
+      open(offline: true).searchPlaces('한정식'),
       fails(FamilyError.offline),
     );
   });

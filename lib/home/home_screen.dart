@@ -12,6 +12,7 @@ import '../dates.dart';
 import '../event/event_detail_sheet.dart';
 import '../event/event_form_sheet.dart';
 import '../event/import_sheet.dart';
+import '../event/place_field.dart';
 import '../family/family_manage_sheet.dart';
 import '../family/family_start_sheet.dart';
 import '../models.dart';
@@ -241,12 +242,17 @@ class _HomeScreenState extends State<HomeScreen> {
     return names.isEmpty ? '선택 없음' : names;
   }
 
+  /// 장소 검색은 가족 서버를 거친다. 혼자 쓰면 서버를 부르지 않는다.
+  PlaceSearch? get _searchPlaces =>
+      _family.isSolo ? null : widget.server?.searchPlaces;
+
   Future<void> _addEvent() async {
     final event = await showNewEventSheet(
       context,
       date: _selected,
       myId: _family.myId,
       members: _family.members,
+      searchPlaces: _searchPlaces,
     );
     if (event == null) return;
     if (!await _write(() => widget.store.saveEvent(event)) || !mounted) return;
@@ -285,7 +291,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (action == null || !mounted) return;
     switch (action) {
       case EventAction.edit:
-        final edited = await showEditEventSheet(context, event);
+        final edited = await showEditEventSheet(
+          context,
+          event,
+          searchPlaces: _searchPlaces,
+        );
         if (edited == null) {
           unawaited(_syncEvents());
           return;
