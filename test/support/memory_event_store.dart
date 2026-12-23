@@ -98,6 +98,22 @@ class MemoryEventStore implements EventStore {
     }
   });
 
+  @override
+  Future<void> leaveFamily() async => _change(() {
+    final myId = family?.myId;
+    family = null;
+    _events.removeWhere((_, e) => e.ownerId != myId);
+    for (final e in [..._events.values]) {
+      _events[e.id] = CalendarEvent(
+        id: e.id,
+        ownerId: Family.soloId,
+        title: e.title,
+        start: e.start,
+        end: e.end,
+      );
+    }
+  });
+
   /// 보낼 일정을 가려내는 규칙은 database_test에서 본다. 여기서는 받은 것만 넣는다.
   @override
   Future<List<EventChange>> pendingChanges(String myId) async => const [];
@@ -124,7 +140,6 @@ class MemoryEventStore implements EventStore {
 
   @override
   Future<void> importEvents({
-    required String ownerId,
     required Set<String> calendarIds,
     required List<PhoneEvent> events,
     required DateTime from,
@@ -135,7 +150,7 @@ class MemoryEventStore implements EventStore {
       final id = '${e.calendarId}/${e.eventId}/${e.start}';
       _events[id] = CalendarEvent(
         id: id,
-        ownerId: ownerId,
+        ownerId: family?.myId ?? Family.soloId,
         title: e.title,
         start: e.start,
         end: e.end,

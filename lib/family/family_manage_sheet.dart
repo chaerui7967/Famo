@@ -7,13 +7,13 @@ import '../models.dart';
 import '../share.dart';
 import '../theme.dart';
 
-/// 구성원을 보고 초대 코드와 재연결 코드를 만드는 창.
-Future<void> showFamilyManageSheet(
+/// 구성원을 보고 초대하거나 내보내는 창. 가족에서 나갔거나 가족을 없앴으면 true.
+Future<bool?> showFamilyManageSheet(
   BuildContext context, {
   required Family family,
   required FamilyServer? server,
   required Future<Family> Function() refresh,
-}) => showFamoSheet(
+}) => showFamoSheet<bool>(
   context,
   (_) => FamilyManageSheet(family: family, server: server, refresh: refresh),
 );
@@ -82,6 +82,82 @@ class _FamilyManageSheetState extends State<FamilyManageSheet> {
     }
   }
 
+  Future<bool> _confirm(String title, String content, String action) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(content),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('취소'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: TextButton.styleFrom(
+                foregroundColor: FamoColors.deleteText,
+              ),
+              child: Text(action),
+            ),
+          ],
+        ),
+      ) ==
+      true;
+
+  /// 서버에 시키고 성공했는지 돌려준다.
+  Future<bool> _ask(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _code = null;
+    });
+    try {
+      await action();
+      return true;
+    } on FamilyException catch (e) {
+      if (mounted) setState(() => _error = e.error.message);
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _remove(Member member) async {
+    final ok = await _confirm(
+      '${member.alias}, 가족에서 내보낼까요?',
+      '서로 공유한 일정이 더 이상 보이지 않아요. 각자 만든 일정은 각자 휴대폰에 남아요. '
+          '다시 함께하려면 새로 초대해야 해요.',
+      '내보내기',
+    );
+    if (!ok || !mounted) return;
+    if (await _ask(() => widget.server!.removeMember(member.id))) {
+      await _refresh();
+    }
+  }
+
+  Future<void> _leave() async {
+    final owner = _me.isOwner;
+    final ok = owner
+        ? await _confirm(
+            '가족을 없앨까요?',
+            '가족 모두의 연결이 끊기고 서로 공유한 일정이 사라져요. '
+                '각자 만든 일정은 각자 휴대폰에 남아요. 되돌릴 수 없어요.',
+            '없애기',
+          )
+        : await _confirm(
+            '가족에서 나갈까요?',
+            '내 일정은 휴대폰에 남고, 가족과 서로 공유한 일정은 더 이상 보이지 않아요. '
+                '내 다른 휴대폰도 함께 나가요. 다시 들어오려면 새 초대 코드가 필요해요.',
+            '나가기',
+          );
+    if (!ok || !mounted) return;
+    final server = widget.server!;
+    if (await _ask(owner ? server.deleteFamily : server.leave) && mounted) {
+      Navigator.pop(context, true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final canCreate = widget.server != null && !_busy;
@@ -112,8 +188,17 @@ class _FamilyManageSheetState extends State<FamilyManageSheet> {
           FilledButton(
             onPressed: canCreate ? () => _create(null) : null,
             style: sheetButtonStyle,
-            child: Text(_busy ? '만드는 중…' : '초대 코드 만들기'),
+            child: Text(_busy ? '잠시만요…' : '초대 코드 만들기'),
           ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: canCreate ? _leave : null,
+          style: TextButton.styleFrom(
+            foregroundColor: FamoColors.deleteText,
+            minimumSize: const Size(0, 48),
+          ),
+          child: Text(_me.isOwner ? '가족 없애기' : '가족 나가기'),
+        ),
       ],
     );
   }
@@ -164,6 +249,14 @@ class _FamilyManageSheetState extends State<FamilyManageSheet> {
               key: ValueKey('reconnect-${m.id}'),
               onPressed: canCreate ? () => _create(m) : null,
               child: const Text('재연결 코드'),
+            ),
+          if (!isMe && _me.isOwner)
+            IconButton(
+              key: ValueKey('remove-${m.id}'),
+              tooltip: '${m.alias} 내보내기',
+              onPressed: canCreate ? () => _remove(m) : null,
+              color: FamoColors.deleteText,
+              icon: const Icon(Icons.person_remove_outlined),
             ),
         ],
       ),

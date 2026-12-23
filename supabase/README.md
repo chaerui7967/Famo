@@ -65,6 +65,9 @@ npm test
 | `create_invite()` | 초대 코드. 7일 동안 한 번 | 가족을 만든 사람 |
 | `join_family(code, display_name)` | 초대 코드나 재연결 코드로 들어간다 | 아직 가족이 없는 로그인 |
 | `create_reconnect_code(member)` | 휴대폰을 바꿀 때 쓰는 코드. 하루 동안 한 번 | 본인, 가족을 만든 사람 |
+| `leave_family()` | 가족에서 나간다. 서버에 있던 내 일정도 지운다 | 가족을 만든 사람을 뺀 구성원 |
+| `remove_member(member)` | 구성원을 내보낸다 | 가족을 만든 사람 |
+| `delete_family()` | 가족과 그 일정을 모두 지운다 | 가족을 만든 사람 |
 | `sync_events(changes)` | 바뀐 일정, 확인 요청, 답을 저장하고, 볼 수 있는 일정 전체를 돌려준다 | 가족 구성원 |
 | `request_confirmation(event, member_ids)` | 공유한 가족에게 확인을 요청한다 | 일정을 만든 사람 |
 | `answer_event(event, declined)` | 확인했다고, `declined`가 true면 못 간다고 답한다 | 공유받은 사람 |

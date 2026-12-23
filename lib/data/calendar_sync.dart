@@ -81,7 +81,6 @@ class CalendarSync {
     DateTime from,
     DateTime to,
   ) => store.importEvents(
-    ownerId: myId,
     calendarIds: calendarIds,
     events: events.where((e) => calendarIds.contains(e.calendarId)).toList(),
     from: from,

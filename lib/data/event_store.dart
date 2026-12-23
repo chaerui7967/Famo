@@ -35,6 +35,9 @@ abstract interface class EventStore {
   /// 가족을 저장하고, 혼자 쓸 때 만든 일정을 내 구성원 것으로 바꾼다.
   Future<void> saveFamily(Family family);
 
+  /// 혼자 쓰는 상태로 돌아간다. 내 일정은 남기고 가족에게 받은 일정은 지운다.
+  Future<void> leaveFamily();
+
   /// 연결한 휴대폰 달력의 id(휴대폰이 준 값).
   Future<Set<String>> connectedCalendarIds();
 
@@ -44,7 +47,6 @@ abstract interface class EventStore {
   /// [calendarIds] 달력의 [from]~[to] 일정을 [events]와 같게 맞춘다.
   /// 이미 있던 일정의 공유 대상은 유지한다.
   Future<void> importEvents({
-    required String ownerId,
     required Set<String> calendarIds,
     required List<PhoneEvent> events,
     required DateTime from,

@@ -186,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // 적던 일정이 사라지지 않게 다른 창이 열려 있으면 그대로 둔다.
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     final event = events.where((e) => e.id == eventId).firstOrNull;
-    if (event == null) {
+    if (event == null || !_family.members.any((m) => m.id == event.ownerId)) {
       _say('지워졌거나 더는 공유되지 않는 일정이에요');
       return;
     }
@@ -217,9 +217,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// 새로 들어온 가족이나 바뀐 이름을 받아 온다.
   Future<void> _refreshFamily() async {
+    final server = widget.server;
+    if (server == null) return;
+    final before = _family.id;
     try {
-      final family = await widget.server?.fetch();
-      if (family != null && mounted) await _useFamily(family);
+      final family = await server.fetch();
+      // 기다리는 사이에 가족에 들어갔거나 나갔으면 이미 지난 답이다.
+      if (!mounted || _family.id != before) return;
+      if (family != null) {
+        await _useFamily(family);
+      } else if (!_family.isSolo &&
+          (ModalRoute.of(context)?.isCurrent ?? true)) {
+        // 다른 창이 열려 있으면 보던 가족이 갑자기 없어지지 않게 다음에 한다.
+        await _leaveFamily('가족 연결이 끊겼어요. 내 일정은 그대로 있어요');
+      }
     } catch (error) {
       // 인터넷이 없으면 저장해 둔 가족을 그대로 쓴다.
       debugPrint('가족 새로고침 실패: $error');
@@ -239,6 +250,22 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  /// 서버에서 가족과 끊긴 뒤 이 휴대폰도 혼자 쓰는 상태로 되돌린다.
+  Future<void> _leaveFamily(String message) async {
+    final before = _family.id;
+    // 끊기기 전에 받던 가족 일정이 뒤늦게 저장되지 않게 한다.
+    await _eventSync?.idle();
+    if (!mounted || _family.id != before) return;
+    if (!await _write(widget.store.leaveFamily) || !mounted) return;
+    setState(() {
+      _family = Family.solo;
+      _shown = {Family.soloId};
+      _syncFailed = false;
+      _phoneRegistered = false;
+    });
+    _say(message);
+  }
+
   Future<void> _openFamily() async {
     if (_family.isSolo) {
       final joined = await showFamilyStartSheet(context, widget.server);
@@ -252,7 +279,8 @@ class _HomeScreenState extends State<HomeScreen> {
       // 가족을 만든 직후에는 바로 초대할 수 있게 이어서 연다.
       if (joined.members.length > 1) return;
     }
-    await showFamilyManageSheet(
+    final deletes = _family.members.first.isOwner;
+    final left = await showFamilyManageSheet(
       context,
       family: _family,
       server: widget.server,
@@ -261,6 +289,13 @@ class _HomeScreenState extends State<HomeScreen> {
         return _family;
       },
     );
+    if (!mounted) return;
+    if (left == true) {
+      await _leaveFamily(deletes ? '가족을 없앴어요' : '가족에서 나왔어요');
+    } else {
+      // 내보낸 사람의 일정을 바로 지운다.
+      unawaited(_receive());
+    }
   }
 
   Future<void> _refreshPhone() async {

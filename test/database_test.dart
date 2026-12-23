@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:famo/data/database.dart';
+import 'package:famo/data/event_sync.dart';
 import 'package:famo/data/phone_calendar.dart';
 import 'package:famo/models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -200,13 +201,7 @@ void main() {
     Future<void> import(
       List<PhoneEvent> events, {
       Set<String> ids = const {'1'},
-    }) => db.importEvents(
-      ownerId: 'me',
-      calendarIds: ids,
-      events: events,
-      from: from,
-      to: to,
-    );
+    }) => db.importEvents(calendarIds: ids, events: events, from: from, to: to);
     // 저장소가 버리는 밀리초까지 넣어 본다.
     final day1 = DateTime(2026, 12, 7, 10, 0, 0, 123);
     final day2 = DateTime(2026, 12, 14, 10, 0, 0, 123);
@@ -288,5 +283,101 @@ void main() {
       final back = (await read()).firstWhere((e) => e.start.day == 7);
       expect(back.sharedWith, isEmpty);
     });
+  });
+
+  test('가족에서 나가면 내 일정만 남고 혼자 쓰는 상태가 된다', () async {
+    const family = Family(
+      id: 'f',
+      name: '우리집',
+      myId: 'm1',
+      members: [
+        Member(id: 'm1', alias: '나', colorIndex: 0),
+        Member(id: 'm2', alias: '엄마', colorIndex: 1),
+      ],
+    );
+    PhoneEvent work(String title) => PhoneEvent(
+      calendarId: '1',
+      eventId: 'e',
+      title: title,
+      start: DateTime(2026, 12, 7, 10),
+      end: DateTime(2026, 12, 7, 11),
+    );
+    Future<void> import(String title) => db.importEvents(
+      calendarIds: {'1'},
+      events: [work(title)],
+      from: DateTime(2026, 9),
+      to: DateTime(2027, 12),
+    );
+    CalendarEvent of(String id, String owner, {bool imported = false}) =>
+        CalendarEvent(
+          id: id,
+          ownerId: owner,
+          title: id,
+          start: DateTime(2026, 12, 22, 10),
+          end: DateTime(2026, 12, 22, 11),
+          sharedWith: {owner == 'm1' ? 'm2' : 'm1'},
+          imported: imported,
+        );
+
+    await db.saveEvent(_event('혼자'));
+    await db.setReminder('혼자', 30);
+    await db.setConnectedCalendars('me', {'1': '회사'});
+    await db.saveFamily(family);
+    await import('회의');
+    final meeting = (await read()).singleWhere((e) => e.title == '회의');
+    expect(meeting.ownerId, 'm1');
+    await db.setShares(meeting.id, {'m2'});
+    await db.saveEvent(of('공유', 'm1'));
+    await db.saveEvent(of('지움', 'm1'));
+    final sent = await db.pendingChanges('m1');
+    await db.applySync(
+      'm1',
+      sent,
+      SyncResult(
+        myId: 'm1',
+        statuses: {for (final c in sent) c.event.id: ChangeStatus.saved},
+        events: [
+          for (final c in sent)
+            ServerEvent(
+              c.event,
+              seriesId: c.seriesId,
+              occurrenceStart: c.occurrenceStart,
+            ),
+          ServerEvent(of('엄마 일정', 'm2')),
+          ServerEvent(of('다른 휴대폰 달력', 'm1', imported: true)),
+        ],
+      ),
+    );
+    await db.deleteEvent('지움');
+    expect(await read(), hasLength(5));
+
+    await db.leaveFamily();
+    expect(await db.loadFamily(), isNull);
+    final left = {for (final e in await read()) e.title: e};
+    expect(left.keys, {'치과', '공유', '회의'});
+    for (final e in left.values) {
+      expect(e.ownerId, Family.soloId);
+      expect(e.sharedWith, isEmpty);
+    }
+    expect(left['치과']!.reminder, 30);
+    expect(await db.pendingChanges(Family.soloId), isEmpty);
+    // 달력 연결도 이어져 같은 일정으로 갱신된다.
+    await import('회의 변경');
+    final after = (await read()).singleWhere((e) => e.imported);
+    expect((after.id, after.title), (meeting.id, '회의 변경'));
+
+    // 다른 가족에 들어가 다시 공유하면 새로 올라간다.
+    await db.saveFamily(
+      const Family(
+        id: 'g',
+        name: '새집',
+        myId: 'n1',
+        members: [Member(id: 'n1', alias: '나', colorIndex: 0)],
+      ),
+    );
+    expect(await db.pendingChanges('n1'), isEmpty);
+    await db.setShares('공유', {'n2'});
+    final again = (await db.pendingChanges('n1')).single;
+    expect((again.event.ownerId, again.contentChanged), ('n1', true));
   });
 }

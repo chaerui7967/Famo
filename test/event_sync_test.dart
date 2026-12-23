@@ -424,14 +424,8 @@ void main() {
       end: DateTime(2026, 12, day, 11),
       recurring: true,
     );
-    Future<void> import(_Phone phone, List<PhoneEvent> events) =>
-        phone.db.importEvents(
-          ownerId: 'mom',
-          calendarIds: {'1'},
-          events: events,
-          from: from,
-          to: to,
-        );
+    Future<void> import(_Phone phone, List<PhoneEvent> events) => phone.db
+        .importEvents(calendarIds: {'1'}, events: events, from: from, to: to);
     setUp(() async {
       await mom.db.setConnectedCalendars('mom', {'1': '회사'});
       await import(mom, [weekly(7), weekly(14)]);
@@ -503,7 +497,6 @@ void main() {
       expect(await phone.titles(), hasLength(2));
       await phone.db.setConnectedCalendars('mom', {'9': '회사'});
       await phone.db.importEvents(
-        ownerId: 'mom',
         calendarIds: {'9'},
         events: [
           for (final day in [7, 14, 21])

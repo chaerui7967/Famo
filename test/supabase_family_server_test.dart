@@ -103,8 +103,23 @@ void main() {
   });
 
   test('로그인한 적이 없으면 서버에 묻지 않는다', () async {
-    expect(await open().fetch(), isNull);
+    await expectLater(open().fetch(), fails(FamilyError.signedOut));
     expect(requests, isEmpty);
+  });
+
+  test('나가기, 내보내기, 없애기는 서버 함수를 부른다', () async {
+    rpc = (_) => http.Response('', 204);
+    final server = open();
+    await server.leave();
+    await server.removeMember('m3');
+    await server.deleteFamily();
+    expect(requests.map((r) => r.split('/').last.trim()), [
+      startsWith('leave_family'),
+      'remove_member {"member":"m3"}',
+      startsWith('delete_family'),
+    ]);
+    rpc = (_) => dbError('not_allowed');
+    await expectLater(server.leave(), fails(FamilyError.notAllowed));
   });
 
   test('들어갈 때 익명으로 로그인하고, 나를 맨 앞에 둔다', () async {

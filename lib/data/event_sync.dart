@@ -106,6 +106,15 @@ class EventSync {
     return _running = _loop(myId).whenComplete(() => _running = null);
   }
 
+  /// 돌고 있는 동기화가 끝날 때까지 기다린다. 실패해도 끝난 것으로 본다.
+  Future<void> idle() async {
+    try {
+      await _running;
+    } catch (_) {
+      // 실패는 run을 부른 쪽이 다룬다.
+    }
+  }
+
   Future<void> _loop(String myId) async {
     do {
       _again = false;

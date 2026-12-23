@@ -76,6 +76,26 @@ class FakeFamilyServer implements FamilyServer {
       _answer('reconnect $memberId', () => 'FGHJK-34567');
 
   @override
+  Future<void> leave() async => _answer('leave', () => family = null);
+
+  @override
+  Future<void> removeMember(String memberId) async => _answer(
+    'remove $memberId',
+    () => family = Family(
+      id: family!.id,
+      name: family!.name,
+      myId: family!.myId,
+      members: [
+        for (final m in family!.members)
+          if (m.id != memberId) m,
+      ],
+    ),
+  );
+
+  @override
+  Future<void> deleteFamily() async => _answer('delete', () => family = null);
+
+  @override
   Future<void> registerPushToken(String token) async =>
       _answer('register $token', () {});
 

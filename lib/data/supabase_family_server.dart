@@ -13,7 +13,13 @@ class SupabaseFamilyServer implements FamilyServer {
   final SupabaseClient _client;
 
   @override
-  Future<Family?> fetch() => _guard(_fetch);
+  Future<Family?> fetch() => _guard(() {
+    // 로그인이 풀린 것을 가족에서 빠진 것으로 보면 받은 일정이 지워진다.
+    if (_client.auth.currentUser == null) {
+      throw const FamilyException(FamilyError.signedOut);
+    }
+    return _fetch();
+  });
 
   Future<Family?> _fetch() async {
     final user = _client.auth.currentUser;
@@ -71,6 +77,18 @@ class SupabaseFamilyServer implements FamilyServer {
       params: {'member': memberId},
     ),
   );
+
+  @override
+  Future<void> leave() => _guard(() => _client.rpc<void>('leave_family'));
+
+  @override
+  Future<void> removeMember(String memberId) => _guard(
+    () => _client.rpc<void>('remove_member', params: {'member': memberId}),
+  );
+
+  @override
+  Future<void> deleteFamily() =>
+      _guard(() => _client.rpc<void>('delete_family'));
 
   @override
   Future<SyncResult> syncEvents(List<EventChange> changes) => _guard(

@@ -318,6 +318,32 @@ class AppDatabase extends _$AppDatabase implements EventStore {
   });
 
   @override
+  Future<void> leaveFamily() => transaction(() async {
+    final family = await select(families).getSingleOrNull();
+    if (family == null) return;
+    await events.deleteWhere(
+      (e) =>
+          e.ownerId.isNotIn([family.myMemberId, Family.soloId]) |
+          e.deletedAt.isNotNull() |
+          // 내 다른 휴대폰의 달력에서 온 일정. 여기서는 고치거나 지울 수 없다.
+          e.imported.equals(true) & e.deviceEventId.isNull(),
+    );
+    await eventShares.deleteAll();
+    await update(events).write(
+      const EventsCompanion(
+        ownerId: Value(Family.soloId),
+        onServer: Value(false),
+        contentDirty: Value(false),
+        sharesDirty: Value(false),
+      ),
+    );
+    await update(calendars)
+        .write(const CalendarsCompanion(ownerId: Value(Family.soloId)));
+    await members.deleteAll();
+    await families.deleteAll();
+  });
+
+  @override
   Future<void> setShares(String eventId, Set<String> memberIds) =>
       transaction(() async {
         final event = await (select(
@@ -384,7 +410,6 @@ class AppDatabase extends _$AppDatabase implements EventStore {
 
   @override
   Future<void> importEvents({
-    required String ownerId,
     required Set<String> calendarIds,
     required List<PhoneEvent> events,
     required DateTime from,
@@ -394,6 +419,8 @@ class AppDatabase extends _$AppDatabase implements EventStore {
       calendars,
     )..where((c) => c.deviceCalendarId.isIn(calendarIds))).get();
     for (final calendar in connected) {
+      // 휴대폰 달력을 읽는 사이에 가족에 들어가거나 나갔을 수 있어 저장된 주인을 쓴다.
+      final ownerId = calendar.ownerId;
       final rows = await (select(
         this.events,
       )..where((e) => e.calendarId.equals(calendar.id))).get();

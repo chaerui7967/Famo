@@ -598,3 +598,73 @@ test('같은 휴대폰이 다시 로그인하면 옮기고, 없어진 휴대폰�
   await sync(mom, [later(mom, [kid])]);
   assert.deepEqual((await take(mom)).items, []);
 });
+
+const count = async (table) => Number((await db.query(`select count(*) n from ${table}`)).rows[0].n);
+
+test('가족에서 나가면 내 일정과 공유가 사라지고 고쳐 둔 가족 일정은 남는다', async () => {
+  const fromMom = await addEvent(mom, [dad, kid]);
+  await as(dad, `update events set title = '치과' where id = $1`, [fromMom]);
+  await addEvent(dad, [mom, kid], { title: '등산' });
+  await as(dad, 'select leave_family()');
+  assert.deepEqual(await titles(dad), []);
+  assert.deepEqual(await as(dad, 'select * from members'), []);
+  assert.deepEqual(await titles(mom), ['치과']);
+  assert.deepEqual(await titles(kid), ['치과']);
+  assert.equal((await one(mom, 'select updated_by from events')).updated_by, null);
+  assert.equal((await as(mom, 'select * from members')).length, 2);
+  await denied(as(dad, `select sync_events('[]')`));
+  // 답을 못 받아 다시 불러도 되고, 새 코드로 다시 들어올 수 있다.
+  await as(dad, 'select leave_family()');
+  const { code } = await one(mom, 'select create_invite() code');
+  await as(dad, 'select join_family($1, $2)', [code, '아빠']);
+  assert.deepEqual(await titles(dad), []);
+});
+
+test('나가면 내 다른 휴대폰도 함께 나가고 받아 둔 재연결 코드도 못 쓴다', async () => {
+  const { code } = await one(dad, 'select create_reconnect_code($1) code', [dad.id]);
+  const second = await phone();
+  await as(second, 'select join_family($1)', [code]);
+  const { code: unused } = await one(dad, 'select create_reconnect_code($1) code', [dad.id]);
+  await as(second, 'select leave_family()');
+  assert.deepEqual(await as(dad, 'select * from member_logins'), []);
+  await denied(as(await phone(), 'select join_family($1)', [unused]), /invalid_code/);
+});
+
+test('만든 사람만 내보낼 수 있고 다른 가족은 건드리지 못한다', async () => {
+  const id = await addEvent(mom, [dad]);
+  await as(dad, `update events set title = '치과' where id = $1`, [id]);
+  await addEvent(dad, [mom], { title: '등산' });
+  await denied(as(dad, 'select remove_member($1)', [kid.id]));
+  await denied(as(mom, 'select remove_member($1)', [mom.id]));
+  await as(mom, 'select remove_member($1)', [stranger.id]);
+  assert.equal(await count('members'), 4);
+  await as(mom, 'select remove_member($1)', [dad.id]);
+  await as(mom, 'select remove_member($1)', [dad.id]);
+  assert.deepEqual(await titles(dad), []);
+  assert.deepEqual(await titles(mom), ['치과']);
+  assert.deepEqual(await as(mom, 'select * from event_shares'), []);
+});
+
+test('만든 사람은 나가는 대신 가족을 없애고, 다른 가족은 그대로다', async () => {
+  const id = await addEvent(mom, [dad, kid]);
+  await as(dad, `update events set title = '치과' where id = $1`, [id]);
+  await as(mom, `update events set memo = 'x' where id = $1`, [id]);
+  await addEvent(dad, [mom], { title: '등산' });
+  await addEvent(stranger, [], { title: '남의 일정' });
+  await as(mom, 'select create_invite()');
+  await denied(as(mom, 'select leave_family()'));
+  await denied(as(dad, 'select delete_family()'));
+  await as(mom, 'select delete_family()');
+  await as(mom, 'select delete_family()');
+  for (const who of [mom, dad, kid]) assert.deepEqual(await as(who, 'select * from members'), []);
+  assert.deepEqual(await titles(stranger), ['남의 일정']);
+  for (const t of ['families', 'members', 'member_logins', 'events']) assert.equal(await count(t), 1, t);
+  for (const t of ['invites', 'event_shares']) assert.equal(await count(t), 0, t);
+  await as(mom, `select create_family('새집', '엄마')`);
+});
+
+test('로그인하지 않으면 나가기, 내보내기, 없애기를 부르지 못한다', async () => {
+  await denied(as(null, 'select leave_family()'));
+  await denied(as(null, 'select remove_member($1)', [dad.id]));
+  await denied(as(null, 'select delete_family()'));
+});

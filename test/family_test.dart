@@ -253,4 +253,119 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.calls, isNot(contains('sync')));
   });
+
+  CalendarEvent fromMom() => CalendarEvent(
+    id: 'mom-1',
+    ownerId: 'mom',
+    title: '김장',
+    start: DateTime(2026, 12, 22, 14),
+    end: DateTime(2026, 12, 22, 15),
+    sharedWith: const {'me'},
+  );
+  const asMember = Family(
+    id: 'sample',
+    name: '우리집',
+    myId: 'me',
+    members: [
+      Member(id: 'me', alias: '나', name: '채리', colorIndex: 1),
+      Member(id: 'mom', alias: '엄마', colorIndex: 0, isOwner: true),
+    ],
+  );
+
+  testWidgets('가족에서 나가면 내 일정만 남고 혼자 쓰는 상태가 된다', (tester) async {
+    final server = FakeFamilyServer(asMember)..events = [fromMom()];
+    final store = await _open(tester, server: server, family: asMember);
+    store.family = asMember;
+    await _tap(tester, find.text('엄마'));
+    expect(find.text('김장'), findsWidgets);
+
+    await _tap(tester, find.byTooltip('가족 관리'));
+    expect(find.byKey(const ValueKey('remove-mom')), findsNothing);
+    await _tap(tester, find.text('가족 나가기'));
+    await _tap(tester, find.text('취소'));
+    expect(server.calls, isNot(contains('leave')));
+
+    server.error = FamilyError.offline;
+    await _tap(tester, find.text('가족 나가기'));
+    await _tap(tester, find.text('나가기'));
+    expect(find.text(FamilyError.offline.message), findsOneWidget);
+    expect(store.family, isNotNull);
+
+    server.error = null;
+    await _tap(tester, find.text('가족 나가기'));
+    await _tap(tester, find.text('나가기'));
+    expect(server.calls, contains('leave'));
+    expect(find.text('가족에서 나왔어요'), findsOneWidget);
+    expect(store.family, isNull);
+    expect(find.text('가족 추가'), findsOneWidget);
+    expect(find.text('치과'), findsWidgets);
+    expect(find.text('김장'), findsNothing);
+  });
+
+  testWidgets('만든 사람은 가족을 내보내고, 가족을 없앤다', (tester) async {
+    final server = FakeFamilyServer(sampleFamily);
+    final store = await _open(tester, server: server, family: sampleFamily);
+    store.family = sampleFamily;
+    await _tap(tester, find.byTooltip('가족 관리'));
+    expect(find.byKey(const ValueKey('remove-me')), findsNothing);
+    expect(find.text('가족 나가기'), findsNothing);
+    await _tap(tester, find.byKey(const ValueKey('remove-dad')));
+    await _tap(tester, find.text('내보내기'));
+    expect(server.calls, contains('remove dad'));
+    expect(find.byKey(const ValueKey('remove-dad')), findsNothing);
+    expect(find.byKey(const ValueKey('remove-mom')), findsOneWidget);
+
+    await _tap(tester, find.text('가족 없애기'));
+    await _tap(tester, find.text('없애기'));
+    expect(server.calls, contains('delete'));
+    expect(find.text('가족을 없앴어요'), findsOneWidget);
+    expect(find.text('가족 추가'), findsOneWidget);
+    expect(find.text('치과'), findsWidgets);
+  });
+
+  testWidgets('다른 휴대폰에서 끊기면 열어 둔 창을 닫은 뒤 혼자 쓰는 상태가 된다', (tester) async {
+    final server = FakeFamilyServer(asMember)..events = [fromMom()];
+    final store = await _open(tester, server: server, family: asMember);
+    store.family = asMember;
+    await _tap(tester, find.byTooltip('새 일정'));
+    server.family = null;
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(store.family, isNotNull);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(store.family, isNull);
+    expect(find.textContaining('가족 연결이 끊겼어요'), findsOneWidget);
+    expect(find.text('가족 추가'), findsOneWidget);
+    expect(find.text('치과'), findsWidgets);
+  });
+
+  testWidgets('로그인이 풀렸거나 인터넷이 없으면 가족과 일정을 지우지 않는다', (tester) async {
+    for (final error in [FamilyError.signedOut, FamilyError.offline]) {
+      final server = FakeFamilyServer()..error = error;
+      final store = await _open(tester, server: server, family: asMember);
+      store.family = asMember;
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(store.family, isNotNull);
+      expect(find.text('가족 추가'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('작은 화면과 큰 글자에서도 가족 관리 창이 넘치지 않는다', (tester) async {
+    await _open(
+      tester,
+      server: FakeFamilyServer(sampleFamily),
+      family: sampleFamily,
+      size: const Size(360, 640),
+      textScale: 1.5,
+    );
+    await _tap(tester, find.byTooltip('가족 관리'));
+    await _tap(tester, find.text('가족 없애기'));
+    expect(find.text('가족을 없앨까요?'), findsOneWidget);
+  });
 }
