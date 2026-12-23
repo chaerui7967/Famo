@@ -5,7 +5,8 @@
 
 - `migrations/`: 표, 권한, 함수. **이미 서버에 적용한 파일은 고치지 말고 새 파일을 더한다.**
 - `functions/search-places/`: 장소 자동완성. 공공데이터에서 주소, 식당, 카페를 찾는다.
-- `tests/`: 권한과 장소 검색 테스트. 공유하지 않은 일정이 보이지 않는지 등을 확인한다.
+- `functions/send-notifications/`: 가족 소식을 갤럭시 알림으로 보낸다.
+- `tests/`: 권한, 장소 검색, 알림 테스트. 공유하지 않은 일정이 보이지 않는지 등을 확인한다.
 
 ## 처음 만들기
 
@@ -33,6 +34,19 @@
 
 키는 Supabase에만 넣고 앱, 저장소, AI 대화에 넣지 않는다. 추천이 나오지 않으면 함수의 Logs에서 `juso: E0001`(승인키 오류), `HTTP 403`(인증키나 활용신청 문제) 등을 확인한다.
 
+## 가족 소식 알림 켜기
+
+하지 않아도 앱은 그대로 쓸 수 있고, 앱이 꺼져 있을 때 오는 알림만 빠진다. 일정 시각 알림은 이것과 상관없이 된다. 아이폰에는 오지 않는다.
+
+1. [Firebase 콘솔](https://console.firebase.google.com)에서 프로젝트를 만든다. Google 애널리틱스는 꺼도 된다.
+2. Android 앱을 추가하고 패키지 이름에 `com.chaerui.famo`를 적는다. `google-services.json`을 받아 `android/app/`에 넣는다. git에 올라가지 않으므로 앱을 빌드하는 PC마다 넣는다.
+3. 프로젝트 설정의 **서비스 계정**에서 새 비공개 키를 만들어 JSON 파일을 받는다. **이 파일이 있으면 누구나 우리 앱 이름으로 알림을 보낼 수 있다.** 저장소와 AI 대화에 넣지 않는다.
+4. Supabase의 **Edge Functions > Secrets**에 `FCM_SERVICE_ACCOUNT`라는 이름으로 그 파일의 내용을 통째로 붙여 넣는다. 넣은 뒤 받은 파일은 지운다.
+5. **Edge Functions > Deploy a new function > Via Editor**에서 이름을 `send-notifications`로 정하고 `functions/send-notifications/index.ts`의 내용을 붙여 넣어 배포한다. JWT 확인(Verify JWT)은 켜 둔다.
+6. 앱을 다시 빌드해 갤럭시에 설치하고, 가족에 들어간 뒤 알림을 허용한다.
+
+알림이 오지 않으면 함수의 Logs를 본다. `FCM_SERVICE_ACCOUNT 없음`은 4번, `구글 로그인: HTTP 400`은 붙여 넣은 내용, `FCM: HTTP 403`은 Firebase 프로젝트의 Cloud Messaging API 설정을 확인한다.
+
 ## 테스트
 
 Node.js만 있으면 된다. 이 PC 안에서 작은 Postgres를 띄워 시험하므로 서버나 Docker가 필요 없다.
@@ -54,6 +68,8 @@ npm test
 | `sync_events(changes)` | 바뀐 일정, 확인 요청, 답을 저장하고, 볼 수 있는 일정 전체를 돌려준다 | 가족 구성원 |
 | `request_confirmation(event, member_ids)` | 공유한 가족에게 확인을 요청한다 | 일정을 만든 사람 |
 | `answer_event(event, declined)` | 확인했다고, `declined`가 true면 못 간다고 답한다 | 공유받은 사람 |
+| `register_push_token(token)` | 이 휴대폰으로 가족 소식을 받는다 | 가족 구성원 |
+| `take_notifications(actor)`, `finish_notifications(batch, sent, dead_tokens)` | 보낼 알림을 가져가고, 보낸 것을 지운다 | 서버 함수만 |
 
 `sync_events`가 주고받는 모양은 `tests/fixtures/`에 있다. 서버 테스트와 앱 테스트(`test/supabase_family_server_test.dart`)가 같은 파일로 확인하므로 모양을 바꾸면 함께 고친다.
 

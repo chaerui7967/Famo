@@ -54,3 +54,7 @@ app.*.map.json
 *.jks
 *.keystore
 key.properties
+# 가족 알림용 Firebase 설정과 서버 키
+google-services.json
+GoogleService-Info.plist
+*firebase-adminsdk*.json

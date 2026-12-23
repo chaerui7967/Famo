@@ -154,6 +154,23 @@ void main() {
     );
   });
 
+  test('휴대폰을 등록하고 가족에게 알린다', () async {
+    rpc = (request) => request.url.path.startsWith('/functions/')
+        ? json({'sent': 1, 'left': 1})
+        : http.Response('', 204);
+    final server = open();
+    await server.registerPushToken('fid');
+    expect(requests.last, '/rest/v1/rpc/register_push_token {"token":"fid"}');
+    expect(await server.sendNotifications(), isFalse);
+    expect(requests.last, startsWith('/functions/v1/send-notifications'));
+
+    // 함수를 아직 배포하지 않은 서버다.
+    rpc = (_) => json({'message': 'not found'}, 404);
+    expect(await server.sendNotifications(), isTrue);
+    rpc = (_) => json({'error': 'send_failed'}, 502);
+    await expectLater(server.sendNotifications(), fails(FamilyError.unknown));
+  });
+
   test('장소를 찾는다', () async {
     rpc = (_) => json({
       'places': [

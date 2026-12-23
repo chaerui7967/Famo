@@ -464,3 +464,137 @@ test('못 간다고 답하고 바꿀 수 있고, 시각이 바뀌면 답이 지�
   await denied(as(stranger, 'select answer_event($1, true)', [c.id]));
   await denied(as(dad, 'update event_shares set declined = true'));
 });
+
+// 알림 ----------------------------------------------------------------------
+
+/** 가족 모두의 휴대폰을 알림 받을 곳으로 등록한다. */
+async function registerPhones() {
+  for (const [name, who] of Object.entries({ mom, dad, kid })) {
+    await as(who, 'select register_push_token($1)', [`${name}-phone`]);
+  }
+}
+/** 지난 날짜면 알리지 않으므로 먼 미래를 쓴다. */
+const later = (owner, sharedWith, more) =>
+  change(owner, sharedWith, { start_date: '2099-01-01', end_date: '2099-01-01', ...more });
+async function server(sql, params) {
+  return db.transaction(async (tx) => {
+    await tx.exec('set local role service_role');
+    return (await tx.query(sql, params)).rows[0]?.r;
+  });
+}
+const take = (who) => server('select take_notifications($1) r', [who.id]);
+const finish = (batch, sent, dead = []) =>
+  server('select finish_notifications($1, $2, $3) r', [batch, sent, dead]);
+/** who가 남긴 알림을 보낸 것으로 하고, [받는 휴대폰, 종류]만 돌려준다. */
+async function sentBy(who) {
+  const { batch, items } = await take(who);
+  await finish(batch, items.map((i) => i.id));
+  return items.map((i) => [i.tokens.join(), i.kind]).sort();
+}
+
+test('공유, 확인 요청, 수정, 답, 삭제를 상대에게만 알린다', async () => {
+  await registerPhones();
+  const plain = later(mom, [dad]);
+  const asked = later(mom, [dad, kid], { request_confirmation: [kid.id] });
+  await sync(mom, [plain, asked, later(mom, [])]);
+  assert.deepEqual(await sentBy(mom), [
+    ['dad-phone', 'shared'],
+    ['dad-phone', 'shared'],
+    ['kid-phone', 'confirm'],
+  ]);
+
+  await sync(kid, [{ ...asked, answer: 'declined', content_changed: false }]);
+  assert.deepEqual(await sentBy(kid), [['mom-phone', 'declined']]);
+  await sync(dad, [{ ...asked, title: '병원 (수정)' }]);
+  assert.deepEqual(await sentBy(dad), [['kid-phone', 'changed'], ['mom-phone', 'changed']]);
+
+  // 같은 내용을 다시 보내거나 공유만 풀면 알리지 않는다.
+  await sync(mom, [plain, { ...asked, title: '병원 (수정)', shared_with: [kid.id] }]);
+  assert.deepEqual(await sentBy(mom), []);
+  await sync(mom, [{ ...asked, deleted: true }]);
+  assert.deepEqual(await sentBy(mom), [['kid-phone', 'cancelled']]);
+});
+
+test('답이 없는 사람에게 다시 요청하면 다시 알리고, 답한 사람에게는 알리지 않는다', async () => {
+  await registerPhones();
+  const c = later(mom, [dad, kid], { request_confirmation: [dad.id, kid.id] });
+  await sync(mom, [c]);
+  await sync(dad, [{ ...c, answer: 'confirmed', content_changed: false }]);
+  await sentBy(mom);
+  await sync(mom, [{ ...c, content_changed: false, shares_changed: false }]);
+  assert.deepEqual(await sentBy(mom), [['kid-phone', 'confirm']]);
+});
+
+test('보내기 전에 여러 번 바꾸면 하나로 합치고, 바로 지우면 알리지 않는다', async () => {
+  await registerPhones();
+  const c = later(mom, [dad]);
+  await sync(mom, [c]);
+  await sync(mom, [{ ...c, title: '치과' }]);
+  const { batch, items } = await take(mom);
+  assert.deepEqual(items.map((i) => [i.kind, i.title, i.actor]), [['shared', '치과', '엄마']]);
+  // 보내는 사이에 또 바뀌면 끝났다고 해도 남는다.
+  await sync(mom, [{ ...c, title: '안과' }]);
+  await finish(batch, [items[0].id]);
+  assert.equal((await take(mom)).items[0].title, '안과');
+
+  const gone = later(mom, [kid]);
+  await sync(mom, [gone]);
+  await sync(mom, [{ ...gone, deleted: true }]);
+  assert.deepEqual((await take(mom)).items, []);
+});
+
+test('보내지 못한 알림은 2분 뒤에 다시 가져가고, 하루가 지나면 버린다', async () => {
+  await registerPhones();
+  await sync(mom, [later(mom, [dad])]);
+  assert.equal((await take(mom)).items.length, 1);
+  assert.equal((await take(mom)).items.length, 0);
+  await db.exec(`update private.notifications set taken_at = now() - interval '3 minutes'`);
+  assert.equal((await take(mom)).items.length, 1);
+  await db.exec(`update private.notifications set taken_at = null, batch = null,
+    created_at = now() - interval '25 hours'`);
+  assert.equal((await take(mom)).items.length, 0);
+});
+
+test('그사이 공유를 푼 사람, 지난 일정, 등록하지 않은 휴대폰에는 알리지 않는다', async () => {
+  await sync(mom, [later(mom, [dad])]);
+  await registerPhones();
+  const c = later(mom, [dad, kid]);
+  await sync(mom, [c, later(mom, [dad], { start_date: '2020-01-01', end_date: '2020-01-01' })]);
+  await sync(mom, [{ ...c, shared_with: [kid.id] }]);
+  assert.deepEqual(await sentBy(mom), [['kid-phone', 'shared']]);
+});
+
+test('반복 일정은 한 번만, 다음 회차로 알리고 새로 생긴 회차는 알리지 않는다', async () => {
+  await registerPhones();
+  const series = { imported: true, series_id: randomUUID(), title: '주간 보고' };
+  const on = (date) =>
+    later(mom, [dad], { ...series, start_date: date, end_date: date, occurrence_start: `${date}T00:00Z` });
+  const [past, next, last] = ['2020-01-01', '2099-01-08', '2099-01-15'].map(on);
+  await sync(mom, [past, last, next]);
+  const { batch, items } = await take(mom);
+  assert.deepEqual(items.map((i) => [i.kind, i.event_id, i.recurring]), [['shared', next.id, true]]);
+  await finish(batch, [items[0].id]);
+  await sync(mom, [on('2099-01-22')]);
+  assert.deepEqual(await sentBy(mom), []);
+});
+
+test('앱에서는 남의 휴대폰 토큰과 알림을 볼 수 없다', async () => {
+  await registerPhones();
+  await denied(as(mom, 'select * from private.push_tokens'));
+  await denied(as(mom, 'select * from private.notifications'));
+  await denied(as(mom, 'select take_notifications($1)', [mom.id]));
+  await denied(as(mom, `select finish_notifications(gen_random_uuid(), '{}', '{}')`));
+  await denied(as(await phone(), `select register_push_token('x')`));
+  await denied(as(null, `select register_push_token('x')`));
+});
+
+test('같은 휴대폰이 다시 로그인하면 옮기고, 없어진 휴대폰은 지운다', async () => {
+  await as(dad, `select register_push_token('shared-phone')`);
+  await as(kid, `select register_push_token('shared-phone')`);
+  await sync(mom, [later(mom, [dad, kid])]);
+  const { batch, items } = await take(mom);
+  assert.deepEqual(items.map((i) => i.tokens), [['shared-phone']]);
+  await finish(batch, [items[0].id], ['shared-phone']);
+  await sync(mom, [later(mom, [kid])]);
+  assert.deepEqual((await take(mom)).items, []);
+});

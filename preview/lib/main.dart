@@ -5,6 +5,8 @@ import 'package:famo/data/family_server.dart';
 import 'package:famo/data/phone_calendar.dart';
 import 'package:famo/main.dart';
 import 'package:famo/models.dart';
+import 'package:famo/notifications/notifications.dart';
+import 'package:famo/notifications/reminders.dart';
 import 'package:famo/sample_data.dart';
 import 'package:famo/theme.dart';
 import 'package:flutter/services.dart';
@@ -140,6 +142,11 @@ class PreviewServer implements FamilyServer {
     return 'RECNN-34567';
   }
 
+  @override
+  Future<void> registerPushToken(String token) async {}
+  @override
+  Future<bool> sendNotifications() async => true;
+
   /// 지어낸 장소다. 실제 앱은 전국 주소, 식당, 카페에서 찾는다.
   @override
   Future<List<Place>> searchPlaces(String query) async {
@@ -209,6 +216,20 @@ class PreviewServer implements FamilyServer {
   }
 }
 
+/// 크롬에서는 고르는 화면만 보인다. 실제로 울리지는 않는다.
+class PreviewNotifications implements Notifications {
+  @override
+  Stream<String> get opened => const Stream.empty();
+  @override
+  Stream<void> get received => const Stream.empty();
+  @override
+  Future<bool> requestPermission() async => true;
+  @override
+  Future<void> schedule(List<Reminder> reminders) async {}
+  @override
+  Future<String?> pushToken() async => null;
+}
+
 /// 앱 글꼴은 패키지 이름이 붙어 들어오므로 앱이 쓰는 이름으로 다시 등록한다.
 Future<void> _loadFonts() {
   final loader = FontLoader(famoFont);
@@ -237,6 +258,7 @@ Future<void> main() async {
   runApp(
     FamoApp(
       phone: PreviewPhone(),
+      notifications: PreviewNotifications(),
       store: store,
       family: family,
       server: PreviewServer(store, family.isSolo ? null : family),

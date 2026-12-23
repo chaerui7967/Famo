@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/calendar_sync.dart';
@@ -16,6 +17,8 @@ import '../event/place_field.dart';
 import '../family/family_manage_sheet.dart';
 import '../family/family_start_sheet.dart';
 import '../models.dart';
+import '../notifications/notifications.dart';
+import '../notifications/reminders.dart';
 import '../share.dart';
 import '../theme.dart';
 import 'home_header.dart';
@@ -29,6 +32,7 @@ class HomeScreen extends StatefulWidget {
     required this.store,
     required this.phone,
     this.server,
+    this.notifications,
     this.today,
   });
 
@@ -39,6 +43,9 @@ class HomeScreen extends StatefulWidget {
 
   /// 서버를 연결하지 않은 앱이면 null.
   final FamilyServer? server;
+
+  /// 알림을 쓸 수 없는 곳이면 null.
+  final Notifications? notifications;
 
   /// 테스트에서 날짜를 고정할 때만 넣는다.
   final DateTime? today;
@@ -65,6 +72,16 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _syncFailed = false;
   Timer? _polling;
 
+  late final StreamSubscription<String>? _opened;
+  late final StreamSubscription<void>? _received;
+
+  /// 마지막으로 휴대폰에 예약한 알림.
+  List<Reminder>? _reminders;
+  Future<void> _scheduling = Future.value();
+
+  /// 이번에 앱을 켠 뒤 서버에 이 휴대폰을 등록했는지.
+  bool _phoneRegistered = false;
+
   CalendarSync get _sync => CalendarSync(
     phone: widget.phone,
     store: widget.store,
@@ -79,10 +96,13 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _subscription = widget.store.watchEvents().listen(
-      (events) => setState(() {
-        _events = events;
-        _loadFailed = false;
-      }),
+      (events) {
+        setState(() {
+          _events = events;
+          _loadFailed = false;
+        });
+        _scheduleReminders();
+      },
       onError: (Object error, StackTrace stack) {
         debugPrint('일정 읽기 실패: $error\n$stack');
         setState(() => _loadFailed = true);
@@ -93,11 +113,15 @@ class _HomeScreenState extends State<HomeScreen> {
       onResume: _refresh,
       onHide: () => _polling?.cancel(),
     );
+    _opened = widget.notifications?.opened.listen(_openFromNotification);
+    _received = widget.notifications?.received.listen((_) => _receive());
     _refresh();
   }
 
   Future<void> _refresh() async {
     _startPolling();
+    // 지난 알림이 빠진 만큼 뒤의 알림을 채운다.
+    _scheduleReminders();
     // 휴대폰 달력은 바로 읽히므로 인터넷을 기다리지 않게 먼저 읽는다.
     await _refreshPhone();
     if (mounted) await _receive();
@@ -113,6 +137,60 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _receive() async {
     await _refreshFamily();
     await _syncEvents();
+    await _registerPhone();
+  }
+
+  /// 앱이 꺼져 있어도 가족 소식을 받게 서버에 알린다. 실패하면 다음에 다시 한다.
+  Future<void> _registerPhone() async {
+    final server = widget.server;
+    if (_phoneRegistered || server == null || _family.isSolo) return;
+    try {
+      final token = await widget.notifications?.pushToken();
+      if (token != null) await server.registerPushToken(token);
+      _phoneRegistered = true;
+    } catch (error) {
+      debugPrint('알림 받을 휴대폰 등록 실패: $error');
+    }
+  }
+
+  void _scheduleReminders() {
+    final notifications = widget.notifications;
+    final events = _events;
+    if (notifications == null || events == null) return;
+    final reminders = upcomingReminders(events, DateTime.now());
+    if (listEquals(reminders, _reminders)) return;
+    _reminders = reminders;
+    // 지우고 다시 거는 일이 겹치지 않게 차례로 한다.
+    _scheduling = _scheduling.then((_) async {
+      try {
+        await notifications.schedule(reminders);
+      } catch (error, stack) {
+        debugPrint('알림 예약 실패: $error\n$stack');
+        _reminders = null;
+      }
+    });
+  }
+
+  /// 알림을 처음 쓸 때 권한을 묻는다.
+  Future<void> _askNotifications() async {
+    final allowed = await widget.notifications?.requestPermission();
+    if (allowed == false && mounted) {
+      _say('휴대폰 설정에서 famo 알림을 켜면 알려 드릴 수 있어요');
+    }
+  }
+
+  Future<void> _openFromNotification(String eventId) async {
+    // 가족이 방금 바꾼 내용을 받아서 연다. 인터넷이 느리면 있는 것으로 연다.
+    await _receive().timeout(const Duration(seconds: 5), onTimeout: () {});
+    final events = await widget.store.watchEvents().first;
+    // 적던 일정이 사라지지 않게 다른 창이 열려 있으면 그대로 둔다.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final event = events.where((e) => e.id == eventId).firstOrNull;
+    if (event == null) {
+      _say('지워졌거나 더는 공유되지 않는 일정이에요');
+      return;
+    }
+    await _openOnItsDay(event);
   }
 
   /// 가족과 일정을 주고받는다. 혼자 쓰는 중이면 아무 일도 하지 않는다.
@@ -168,6 +246,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!await _write(() => _useFamily(joined)) || !mounted) return;
       _say('${joined.name} 가족이 됐어요');
       unawaited(_syncEvents());
+      unawaited(_registerPhone());
+      await _askNotifications();
+      if (!mounted) return;
       // 가족을 만든 직후에는 바로 초대할 수 있게 이어서 연다.
       if (joined.members.length > 1) return;
     }
@@ -195,6 +276,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _polling?.cancel();
     _lifecycle.dispose();
+    _opened?.cancel();
+    _received?.cancel();
     _subscription.cancel();
     super.dispose();
   }
@@ -253,6 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
       myId: _family.myId,
       members: _family.members,
       searchPlaces: _searchPlaces,
+      canRemind: widget.notifications != null,
     );
     if (event == null) return;
     if (!await _write(() => widget.store.saveEvent(event)) || !mounted) return;
@@ -270,6 +354,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ? '$names에게 공유했어요'
           : '$names에게 공유하고 확인을 요청했어요',
     );
+    if (event.reminder != null) await _askNotifications();
   }
 
   Future<void> _openEvent(CalendarEvent opened) async {
@@ -280,9 +365,18 @@ class _HomeScreenState extends State<HomeScreen> {
       myId: _family.myId,
       members: _family.members,
       onChanged: (e) {
-        event = e;
+        event = e.copyWith(reminder: () => event.reminder);
         unawaited(_write(() => widget.store.setShares(e.id, e.sharedWith)));
       },
+      onReminder: widget.notifications == null
+          ? null
+          : (minutes) async {
+              event = event.copyWith(reminder: () => minutes);
+              final saved = await _write(
+                () => widget.store.setReminder(event.id, minutes),
+              );
+              if (saved && minutes != null) await _askNotifications();
+            },
     );
     // 공유 대상을 잘못 눌렀다가 되돌릴 수 있게 창을 닫은 뒤에 보낸다.
     if (action == null || action == EventAction.send) {
@@ -341,6 +435,16 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         unawaited(_syncEvents());
         _say('${aliasesOf(_family.members, ids)}에게 확인을 요청했어요');
+      case EventAction.remind:
+        final ids = event.unanswered;
+        if (!await _write(
+              () => widget.store.requestConfirmation(event.id, ids),
+            ) ||
+            !mounted) {
+          return;
+        }
+        unawaited(_syncEvents());
+        _say('${aliasesOf(_family.members, ids)}에게 다시 요청했어요');
       case EventAction.send:
         await shareText(context, event.shareText);
     }
@@ -359,7 +463,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ]..sort((a, b) => a.start.compareTo(b.start));
   }
 
-  Future<void> _openToConfirm(CalendarEvent event) {
+  Future<void> _openOnItsDay(CalendarEvent event) {
     setState(() {
       _selected = dateOnly(event.start);
       _shown = {..._shown, event.ownerId};
@@ -486,7 +590,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         event: toConfirm.first,
                         count: toConfirm.length,
                         from: membersById[toConfirm.first.ownerId]!,
-                        onTap: () => _openToConfirm(toConfirm.first),
+                        onTap: () => _openOnItsDay(toConfirm.first),
                       ),
                     const SizedBox(height: 10),
                     Expanded(

@@ -8,6 +8,8 @@ import 'data/phone_calendar.dart';
 import 'data/supabase_family_server.dart';
 import 'home/home_screen.dart';
 import 'models.dart';
+import 'notifications/device_notifications.dart';
+import 'notifications/notifications.dart';
 import 'theme.dart';
 
 // 실행할 때 --dart-define-from-file로 넣는다(README 참고).
@@ -23,6 +25,7 @@ Future<void> main() async {
       store: store,
       phone: DevicePhoneCalendar(),
       server: server,
+      notifications: await _openNotifications(),
       family: await loadFamily(store),
     ),
   );
@@ -43,6 +46,16 @@ Future<FamilyServer?> _connect() async {
   }
 }
 
+/// 준비하지 못하면 null. 알림만 빼고 쓴다.
+Future<Notifications?> _openNotifications() async {
+  try {
+    return await DeviceNotifications.open();
+  } catch (error, stack) {
+    debugPrint('알림 준비 실패: $error\n$stack');
+    return null;
+  }
+}
+
 /// 저장해 둔 가족. 없거나 읽지 못하면 혼자 쓰는 상태로 시작한다.
 Future<Family> loadFamily(EventStore store) async {
   try {
@@ -59,6 +72,7 @@ class FamoApp extends StatelessWidget {
     required this.store,
     required this.phone,
     this.server,
+    this.notifications,
     this.family = Family.solo,
     this.today,
   });
@@ -66,6 +80,7 @@ class FamoApp extends StatelessWidget {
   final EventStore store;
   final PhoneCalendar phone;
   final FamilyServer? server;
+  final Notifications? notifications;
   final Family family;
 
   /// 테스트에서 날짜를 고정할 때만 넣는다.
@@ -85,6 +100,7 @@ class FamoApp extends StatelessWidget {
         store: store,
         phone: phone,
         server: server,
+        notifications: notifications,
         today: today,
       ),
     );

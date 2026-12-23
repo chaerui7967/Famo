@@ -3,8 +3,9 @@ import 'package:uuid/uuid.dart';
 
 import '../dates.dart';
 import '../models.dart';
-import '../theme.dart';
+import '../notifications/reminders.dart';
 import 'place_field.dart';
+import 'reminder_field.dart';
 import 'sheet.dart';
 
 /// 새 일정 창을 연다. 저장하면 일정을, 그냥 닫으면 null을 돌려준다.
@@ -14,6 +15,7 @@ Future<CalendarEvent?> showNewEventSheet(
   required String myId,
   required List<Member> members,
   PlaceSearch? searchPlaces,
+  bool canRemind = false,
 }) => showFamoSheet(
   context,
   (_) => EventFormSheet(
@@ -27,10 +29,11 @@ Future<CalendarEvent?> showNewEventSheet(
     isNew: true,
     family: members.where((m) => m.id != myId).toList(),
     searchPlaces: searchPlaces,
+    canRemind: canRemind,
   ),
 );
 
-/// 일정 수정 창을 연다. 공유 대상은 상세 화면에서 바꾼다.
+/// 일정 수정 창을 연다. 공유 대상과 알림은 상세 화면에서 바꾼다.
 Future<CalendarEvent?> showEditEventSheet(
   BuildContext context,
   CalendarEvent event, {
@@ -47,6 +50,7 @@ class EventFormSheet extends StatefulWidget {
     required this.isNew,
     this.family = const [],
     this.searchPlaces,
+    this.canRemind = false,
   });
 
   final CalendarEvent draft;
@@ -57,6 +61,9 @@ class EventFormSheet extends StatefulWidget {
 
   /// 장소 추천. 없으면 직접 적기만 한다.
   final PlaceSearch? searchPlaces;
+
+  /// 알림을 고를 수 있는지. 새 일정에서만 쓴다.
+  final bool canRemind;
 
   @override
   State<EventFormSheet> createState() => _EventFormSheetState();
@@ -86,6 +93,7 @@ class _EventFormSheetState extends State<EventFormSheet> {
   /// 새 일정의 기본은 나만 보기다(HANDOFF 3번).
   late final Set<String> _sharedWith = {...widget.draft.sharedWith};
   bool _askConfirm = false;
+  late int? _reminder = widget.draft.reminder;
 
   DateTime get _start => _allDay
       ? _date
@@ -166,6 +174,7 @@ class _EventFormSheetState extends State<EventFormSheet> {
         memo: _memo.text.trim(),
         sharedWith: Set.unmodifiable(_sharedWith),
         confirmRequested: _askConfirm ? {..._sharedWith} : null,
+        reminder: () => _reminder,
       ),
     );
   }
@@ -182,7 +191,7 @@ class _EventFormSheetState extends State<EventFormSheet> {
           maxLength: maxTitleLength,
         ),
         const SizedBox(height: 14),
-        _PickerField(
+        PickerField(
           label: '날짜',
           value: dayLabel(_date),
           icon: Icons.calendar_today_outlined,
@@ -192,13 +201,16 @@ class _EventFormSheetState extends State<EventFormSheet> {
           contentPadding: EdgeInsets.zero,
           title: const Text('하루 종일', style: TextStyle(fontSize: 16)),
           value: _allDay,
-          onChanged: (v) => setState(() => _allDay = v),
+          onChanged: (v) => setState(() {
+            _allDay = v;
+            _reminder = reminderFor(_reminder, allDay: v);
+          }),
         ),
         if (!_allDay) ...[
           Row(
             children: [
               Expanded(
-                child: _PickerField(
+                child: PickerField(
                   label: '시작 시간',
                   value: timeText(_start),
                   icon: Icons.schedule,
@@ -207,7 +219,7 @@ class _EventFormSheetState extends State<EventFormSheet> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _PickerField(
+                child: PickerField(
                   label: _endLabel,
                   value: timeText(_end),
                   icon: Icons.schedule,
@@ -215,6 +227,14 @@ class _EventFormSheetState extends State<EventFormSheet> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (widget.canRemind) ...[
+          ReminderField(
+            minutes: _reminder,
+            allDay: _allDay,
+            onChanged: (minutes) => setState(() => _reminder = minutes),
           ),
           const SizedBox(height: 14),
         ],
@@ -270,56 +290,4 @@ class _EventFormSheetState extends State<EventFormSheet> {
       ],
     );
   }
-}
-
-class _PickerField extends StatelessWidget {
-  const _PickerField({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final String value;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: '$label, $value',
-    excludeSemantics: true,
-    onTap: onTap,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SheetLabel(label),
-        Material(
-          color: Colors.white,
-          shape: fieldBorder(FamoColors.fieldBorder, 1),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                  ),
-                  Icon(icon, size: 20, color: FamoColors.subText),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
 }

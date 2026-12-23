@@ -250,6 +250,17 @@ class $EventsTable extends Events with TableInfo<$EventsTable, EventRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _reminderMeta = const VerificationMeta(
+    'reminder',
+  );
+  @override
+  late final GeneratedColumn<int> reminder = GeneratedColumn<int>(
+    'reminder',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -273,6 +284,7 @@ class $EventsTable extends Events with TableInfo<$EventsTable, EventRow> {
     contentDirty,
     sharesDirty,
     revision,
+    reminder,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -431,6 +443,12 @@ class $EventsTable extends Events with TableInfo<$EventsTable, EventRow> {
         revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
       );
     }
+    if (data.containsKey('reminder')) {
+      context.handle(
+        _reminderMeta,
+        reminder.isAcceptableOrUnknown(data['reminder']!, _reminderMeta),
+      );
+    }
     return context;
   }
 
@@ -524,6 +542,10 @@ class $EventsTable extends Events with TableInfo<$EventsTable, EventRow> {
         DriftSqlType.int,
         data['${effectivePrefix}revision'],
       )!,
+      reminder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reminder'],
+      ),
     );
   }
 
@@ -575,6 +597,9 @@ class EventRow extends DataClass implements Insertable<EventRow> {
 
   /// 휴대폰에서 바꿀 때마다 1씩 는다. 보내는 사이에 또 바뀐 것을 알아본다.
   final int revision;
+
+  /// 시작 몇 분 전에 알릴지. 이 휴대폰에서만 쓴다.
+  final int? reminder;
   const EventRow({
     required this.id,
     required this.ownerId,
@@ -597,6 +622,7 @@ class EventRow extends DataClass implements Insertable<EventRow> {
     required this.contentDirty,
     required this.sharesDirty,
     required this.revision,
+    this.reminder,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -640,6 +666,9 @@ class EventRow extends DataClass implements Insertable<EventRow> {
     map['content_dirty'] = Variable<bool>(contentDirty);
     map['shares_dirty'] = Variable<bool>(sharesDirty);
     map['revision'] = Variable<int>(revision);
+    if (!nullToAbsent || reminder != null) {
+      map['reminder'] = Variable<int>(reminder);
+    }
     return map;
   }
 
@@ -684,6 +713,9 @@ class EventRow extends DataClass implements Insertable<EventRow> {
       contentDirty: Value(contentDirty),
       sharesDirty: Value(sharesDirty),
       revision: Value(revision),
+      reminder: reminder == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reminder),
     );
   }
 
@@ -714,6 +746,7 @@ class EventRow extends DataClass implements Insertable<EventRow> {
       contentDirty: serializer.fromJson<bool>(json['contentDirty']),
       sharesDirty: serializer.fromJson<bool>(json['sharesDirty']),
       revision: serializer.fromJson<int>(json['revision']),
+      reminder: serializer.fromJson<int?>(json['reminder']),
     );
   }
   @override
@@ -741,6 +774,7 @@ class EventRow extends DataClass implements Insertable<EventRow> {
       'contentDirty': serializer.toJson<bool>(contentDirty),
       'sharesDirty': serializer.toJson<bool>(sharesDirty),
       'revision': serializer.toJson<int>(revision),
+      'reminder': serializer.toJson<int?>(reminder),
     };
   }
 
@@ -766,6 +800,7 @@ class EventRow extends DataClass implements Insertable<EventRow> {
     bool? contentDirty,
     bool? sharesDirty,
     int? revision,
+    Value<int?> reminder = const Value.absent(),
   }) => EventRow(
     id: id ?? this.id,
     ownerId: ownerId ?? this.ownerId,
@@ -792,6 +827,7 @@ class EventRow extends DataClass implements Insertable<EventRow> {
     contentDirty: contentDirty ?? this.contentDirty,
     sharesDirty: sharesDirty ?? this.sharesDirty,
     revision: revision ?? this.revision,
+    reminder: reminder.present ? reminder.value : this.reminder,
   );
   EventRow copyWithCompanion(EventsCompanion data) {
     return EventRow(
@@ -826,6 +862,7 @@ class EventRow extends DataClass implements Insertable<EventRow> {
           ? data.sharesDirty.value
           : this.sharesDirty,
       revision: data.revision.present ? data.revision.value : this.revision,
+      reminder: data.reminder.present ? data.reminder.value : this.reminder,
     );
   }
 
@@ -852,7 +889,8 @@ class EventRow extends DataClass implements Insertable<EventRow> {
           ..write('onServer: $onServer, ')
           ..write('contentDirty: $contentDirty, ')
           ..write('sharesDirty: $sharesDirty, ')
-          ..write('revision: $revision')
+          ..write('revision: $revision, ')
+          ..write('reminder: $reminder')
           ..write(')'))
         .toString();
   }
@@ -880,6 +918,7 @@ class EventRow extends DataClass implements Insertable<EventRow> {
     contentDirty,
     sharesDirty,
     revision,
+    reminder,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -905,7 +944,8 @@ class EventRow extends DataClass implements Insertable<EventRow> {
           other.onServer == this.onServer &&
           other.contentDirty == this.contentDirty &&
           other.sharesDirty == this.sharesDirty &&
-          other.revision == this.revision);
+          other.revision == this.revision &&
+          other.reminder == this.reminder);
 }
 
 class EventsCompanion extends UpdateCompanion<EventRow> {
@@ -930,6 +970,7 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
   final Value<bool> contentDirty;
   final Value<bool> sharesDirty;
   final Value<int> revision;
+  final Value<int?> reminder;
   final Value<int> rowid;
   const EventsCompanion({
     this.id = const Value.absent(),
@@ -953,6 +994,7 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     this.contentDirty = const Value.absent(),
     this.sharesDirty = const Value.absent(),
     this.revision = const Value.absent(),
+    this.reminder = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   EventsCompanion.insert({
@@ -977,6 +1019,7 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     this.contentDirty = const Value.absent(),
     this.sharesDirty = const Value.absent(),
     this.revision = const Value.absent(),
+    this.reminder = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        ownerId = Value(ownerId),
@@ -1005,6 +1048,7 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     Expression<bool>? contentDirty,
     Expression<bool>? sharesDirty,
     Expression<int>? revision,
+    Expression<int>? reminder,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1029,6 +1073,7 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
       if (contentDirty != null) 'content_dirty': contentDirty,
       if (sharesDirty != null) 'shares_dirty': sharesDirty,
       if (revision != null) 'revision': revision,
+      if (reminder != null) 'reminder': reminder,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1055,6 +1100,7 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     Value<bool>? contentDirty,
     Value<bool>? sharesDirty,
     Value<int>? revision,
+    Value<int?>? reminder,
     Value<int>? rowid,
   }) {
     return EventsCompanion(
@@ -1079,6 +1125,7 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
       contentDirty: contentDirty ?? this.contentDirty,
       sharesDirty: sharesDirty ?? this.sharesDirty,
       revision: revision ?? this.revision,
+      reminder: reminder ?? this.reminder,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1149,6 +1196,9 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
     if (revision.present) {
       map['revision'] = Variable<int>(revision.value);
     }
+    if (reminder.present) {
+      map['reminder'] = Variable<int>(reminder.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1179,6 +1229,7 @@ class EventsCompanion extends UpdateCompanion<EventRow> {
           ..write('contentDirty: $contentDirty, ')
           ..write('sharesDirty: $sharesDirty, ')
           ..write('revision: $revision, ')
+          ..write('reminder: $reminder, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2655,6 +2706,7 @@ typedef $$EventsTableCreateCompanionBuilder = EventsCompanion Function({
   Value<bool> contentDirty,
   Value<bool> sharesDirty,
   Value<int> revision,
+  Value<int?> reminder,
   Value<int> rowid,
 });
 typedef $$EventsTableUpdateCompanionBuilder = EventsCompanion Function({
@@ -2679,6 +2731,7 @@ typedef $$EventsTableUpdateCompanionBuilder = EventsCompanion Function({
   Value<bool> contentDirty,
   Value<bool> sharesDirty,
   Value<int> revision,
+  Value<int?> reminder,
   Value<int> rowid,
 });
 
@@ -2793,6 +2846,11 @@ class $$EventsTableFilterComposer
 
   ColumnFilters<int> get revision => $composableBuilder(
     column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get reminder => $composableBuilder(
+    column: $table.reminder,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2910,6 +2968,11 @@ class $$EventsTableOrderingComposer
     column: $table.revision,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get reminder => $composableBuilder(
+    column: $table.reminder,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$EventsTableAnnotationComposer
@@ -2993,6 +3056,9 @@ class $$EventsTableAnnotationComposer
 
   GeneratedColumn<int> get revision =>
       $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  GeneratedColumn<int> get reminder =>
+      $composableBuilder(column: $table.reminder, builder: (column) => column);
 }
 
 class $$EventsTableTableManager
@@ -3044,6 +3110,7 @@ class $$EventsTableTableManager
                 Value<bool> contentDirty = const Value.absent(),
                 Value<bool> sharesDirty = const Value.absent(),
                 Value<int> revision = const Value.absent(),
+                Value<int?> reminder = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EventsCompanion(
                 id: id,
@@ -3067,6 +3134,7 @@ class $$EventsTableTableManager
                 contentDirty: contentDirty,
                 sharesDirty: sharesDirty,
                 revision: revision,
+                reminder: reminder,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3092,6 +3160,7 @@ class $$EventsTableTableManager
                 Value<bool> contentDirty = const Value.absent(),
                 Value<bool> sharesDirty = const Value.absent(),
                 Value<int> revision = const Value.absent(),
+                Value<int?> reminder = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EventsCompanion.insert(
                 id: id,
@@ -3115,6 +3184,7 @@ class $$EventsTableTableManager
                 contentDirty: contentDirty,
                 sharesDirty: sharesDirty,
                 revision: revision,
+                reminder: reminder,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -256,3 +256,57 @@ class SharePicker extends StatelessWidget {
     ),
   );
 }
+
+/// 누르면 고르는 창이 열리는 칸.
+class PickerField extends StatelessWidget {
+  const PickerField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: '$label, $value',
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SheetLabel(label),
+        Material(
+          color: Colors.white,
+          shape: fieldBorder(FamoColors.fieldBorder, 1),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  ),
+                  Icon(icon, size: 20, color: FamoColors.subText),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}

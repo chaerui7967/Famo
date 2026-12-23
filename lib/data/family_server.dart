@@ -41,6 +41,12 @@ abstract interface class FamilyServer {
   /// [changes]를 저장하고 지금 볼 수 있는 일정 전체를 받는다.
   Future<SyncResult> syncEvents(List<EventChange> changes);
 
+  /// 이 휴대폰으로 가족 소식을 받게 등록한다.
+  Future<void> registerPushToken(String token);
+
+  /// 방금 바꾼 일정을 가족 휴대폰에 알린다. 남은 것이 있으면 false.
+  Future<bool> sendNotifications();
+
   /// 이름이나 주소로 장소를 찾는다.
   Future<List<Place>> searchPlaces(String query);
 }

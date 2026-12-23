@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../models.dart';
 import 'event_store.dart';
 import 'family_server.dart';
@@ -89,6 +93,9 @@ class EventSync {
   Future<void>? _running;
   bool _again = false;
 
+  /// 가족에게 아직 알리지 못한 변경이 있는지.
+  bool _toNotify = false;
+
   /// 실패하면 예외를 던진다. 못 보낸 일정은 남아 있다가 다음에 다시 보낸다.
   /// 이미 도는 중이면 끝난 뒤 한 번 더 돌고 함께 끝난다.
   Future<void> run(String myId) {
@@ -104,6 +111,18 @@ class EventSync {
       _again = false;
       await _once(myId);
     } while (_again);
+    if (_toNotify) unawaited(_notify());
+  }
+
+  /// 알림은 못 보내도 일정은 이미 저장됐으므로 실패로 치지 않고, 다음 동기화 때 다시 한다.
+  Future<void> _notify() async {
+    _toNotify = false;
+    try {
+      if (!await server.sendNotifications()) _toNotify = true;
+    } catch (error) {
+      debugPrint('가족 알림 실패: $error');
+      _toNotify = true;
+    }
   }
 
   Future<void> _once(String myId) async {
@@ -119,6 +138,7 @@ class EventSync {
           .timeout(const Duration(seconds: 30));
       // 다른 사람의 목록으로 맞추면 내 일정이 지워질 수 있다.
       if (result.myId != myId) throw StateError('로그인한 구성원이 다름');
+      if (batch.isNotEmpty) _toNotify = true;
       await store.applySync(myId, batch, result);
       failed += result.statuses.values
           .where((s) => s == ChangeStatus.failed)

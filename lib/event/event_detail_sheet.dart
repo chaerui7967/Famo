@@ -2,18 +2,30 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import '../theme.dart';
+import 'reminder_field.dart';
 import 'sheet.dart';
 
-enum EventAction { edit, delete, send, confirm, decline, requestConfirm }
+enum EventAction {
+  edit,
+  delete,
+  send,
+  confirm,
+  decline,
+  requestConfirm,
+
+  /// 답이 없는 가족에게 다시 알린다.
+  remind,
+}
 
 /// 일정 상세를 연다. 아래 버튼을 누르면 창을 닫고 그 동작을 돌려준다.
-/// 공유 대상은 누르는 즉시 [onChanged]로 알린다.
+/// 공유 대상과 알림은 누르는 즉시 [onChanged], [onReminder]로 알린다.
 Future<EventAction?> showEventDetailSheet(
   BuildContext context, {
   required CalendarEvent event,
   required String myId,
   required List<Member> members,
   required ValueChanged<CalendarEvent> onChanged,
+  ValueChanged<int?>? onReminder,
 }) => showFamoSheet(
   context,
   (_) => EventDetailSheet(
@@ -21,6 +33,7 @@ Future<EventAction?> showEventDetailSheet(
     myId: myId,
     members: members,
     onChanged: onChanged,
+    onReminder: onReminder,
   ),
 );
 
@@ -31,12 +44,16 @@ class EventDetailSheet extends StatefulWidget {
     required this.myId,
     required this.members,
     required this.onChanged,
+    this.onReminder,
   });
 
   final CalendarEvent event;
   final String myId;
   final List<Member> members;
   final ValueChanged<CalendarEvent> onChanged;
+
+  /// 알림을 쓸 수 없으면 null.
+  final ValueChanged<int?>? onReminder;
 
   @override
   State<EventDetailSheet> createState() => _EventDetailSheetState();
@@ -132,6 +149,19 @@ class _EventDetailSheetState extends State<EventDetailSheet> {
           _Info(Icons.notes, '메모', _event.memo),
           const SizedBox(height: 16),
         ],
+        // 내 휴대폰 달력에서 온 일정은 휴대폰 달력 앱이 이미 알린다.
+        if (widget.onReminder case final onReminder?
+            when !(mine && _event.imported)) ...[
+          ReminderField(
+            minutes: _event.reminder,
+            allDay: _event.allDay,
+            onChanged: (minutes) {
+              setState(() => _event = _event.copyWith(reminder: () => minutes));
+              onReminder(minutes);
+            },
+          ),
+          const SizedBox(height: 16),
+        ],
         if (mine && family.isNotEmpty) ...[
           SharePicker(
             family: family,
@@ -152,6 +182,7 @@ class _EventDetailSheetState extends State<EventDetailSheet> {
             event: _event,
             members: widget.members,
             onRequest: () => Navigator.pop(context, EventAction.requestConfirm),
+            onRemind: () => Navigator.pop(context, EventAction.remind),
           ),
           const SizedBox(height: 16),
         ],
@@ -225,11 +256,13 @@ class _ConfirmStatus extends StatelessWidget {
     required this.event,
     required this.members,
     required this.onRequest,
+    required this.onRemind,
   });
 
   final CalendarEvent event;
   final List<Member> members;
   final VoidCallback onRequest;
+  final VoidCallback onRemind;
 
   @override
   Widget build(BuildContext context) {
@@ -245,6 +278,15 @@ class _ConfirmStatus extends StatelessWidget {
             _ConfirmLine(_declinedIcon, '${m.alias} 못 간대요')
           else
             _ConfirmLine(_waitingIcon, '${m.alias} 아직 답이 없어요'),
+        if (event.unanswered.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: onRemind,
+              icon: const Icon(Icons.notifications_active_outlined),
+              label: const Text('답이 없는 가족에게 다시 알리기'),
+            ),
+          ),
         if (notAsked.isNotEmpty)
           OutlinedButton.icon(
             onPressed: onRequest,

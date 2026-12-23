@@ -90,6 +90,7 @@ class CalendarEvent {
     this.declined = const {},
     this.imported = false,
     this.recurring = false,
+    this.reminder,
   });
 
   final String id;
@@ -121,6 +122,10 @@ class CalendarEvent {
       !confirmed.contains(myId) &&
       !declined.contains(myId);
 
+  /// 확인을 요청했지만 아직 답이 없는 가족.
+  Set<String> get unanswered =>
+      confirmRequested.difference(confirmed).difference(declined);
+
   bool samePeriodAs(CalendarEvent other) =>
       allDay == other.allDay && start == other.start && end == other.end;
 
@@ -129,6 +134,10 @@ class CalendarEvent {
 
   /// 가져온 반복 일정의 한 회차.
   final bool recurring;
+
+  /// 시작 몇 분 전에 알릴지. 없으면 알리지 않는다.
+  /// 사람마다 다르므로 이 휴대폰에만 두고 서버에 보내지 않는다.
+  final int? reminder;
 
   /// 달력에 표시할 마지막 날. 자정에 끝나면 그 전날까지다.
   DateTime get lastDay => allDay || end == start
@@ -151,6 +160,7 @@ class CalendarEvent {
     Set<String>? confirmRequested,
     Set<String>? confirmed,
     Set<String>? declined,
+    int? Function()? reminder,
   }) => CalendarEvent(
     id: id,
     ownerId: ownerId,
@@ -173,6 +183,7 @@ class CalendarEvent {
     ),
     imported: imported,
     recurring: recurring,
+    reminder: reminder == null ? this.reminder : reminder(),
   );
 
   /// 목록에서 [day]에 보일 시각. 여러 날에 걸치면 날마다 다르다.

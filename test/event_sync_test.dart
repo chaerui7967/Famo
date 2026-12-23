@@ -316,6 +316,55 @@ void main() {
       expect((await mom.only()).confirmRequested, {'dad'});
     });
 
+    test('답이 없으면 다시 요청하고, 답한 사람에게는 다시 묻지 않는다', () async {
+      await mom.db.saveEvent(
+        event(
+          'a',
+          sharedWith: {'dad', 'kid'},
+        ).copyWith(confirmRequested: {'dad', 'kid'}),
+      );
+      await both();
+      await dad.db.answerEvent('a', 'dad');
+      await dad.sync();
+      await mom.sync();
+      await mom.db.requestConfirmation('a', {'dad', 'kid'});
+      final change = (await mom.db.pendingChanges('mom')).single;
+      expect(change.requestConfirmation, {'kid'});
+      expect(change.contentChanged, isFalse);
+    });
+
+    test('알림은 이 휴대폰에만 있고, 가족이 고쳐도 남는다', () async {
+      await mom.db.saveEvent(event('a', sharedWith: {'dad'}));
+      await both();
+      await dad.db.setReminder('a', 30);
+      expect(await dad.db.pendingChanges('dad'), isEmpty);
+      await mom.db.saveEvent(
+        (await mom.only()).copyWith(title: '바뀐 이름', reminder: () => 10),
+      );
+      await both();
+      final received = await dad.only();
+      expect((received.title, received.reminder), ('바뀐 이름', 30));
+      expect((await mom.only()).reminder, 10);
+    });
+
+    test('바꾼 것이 있을 때만 가족에게 알리고, 실패하면 다음에 다시 한다', () async {
+      int notified() => mom.connection.calls.where((c) => c == 'notify').length;
+      await mom.sync();
+      expect(notified(), 0);
+      mom.connection.notifies = false;
+      await mom.db.saveEvent(event('a', sharedWith: {'dad'}));
+      await mom.sync();
+      await pumpEventQueue();
+      expect(notified(), 1);
+      mom.connection.notifies = true;
+      await mom.sync();
+      await pumpEventQueue();
+      expect(notified(), 2);
+      await mom.sync();
+      await pumpEventQueue();
+      expect(notified(), 2);
+    });
+
     test('못 간다고 답하고, 답을 바꾸면 바뀐 답만 남는다', () async {
       await mom.db.saveEvent(
         event('a', sharedWith: {'dad'}).copyWith(confirmRequested: {'dad'}),

@@ -48,6 +48,12 @@ class MemoryEventStore implements EventStore {
       _change(() => _events.remove(id));
 
   @override
+  Future<void> setReminder(String eventId, int? minutes) async => _change(
+    () =>
+        _events[eventId] = _events[eventId]!.copyWith(reminder: () => minutes),
+  );
+
+  @override
   Future<void> requestConfirmation(
     String eventId,
     Set<String> memberIds,

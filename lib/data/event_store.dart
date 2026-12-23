@@ -15,7 +15,11 @@ abstract interface class EventStore {
 
   Future<void> deleteEvent(String id);
 
-  /// 공유받은 [memberIds]에게 확인을 요청한다. 반복 일정이어도 이 회차만이다.
+  /// 이 휴대폰에서 울릴 알림을 바꾼다. 서버에는 보내지 않는다.
+  Future<void> setReminder(String eventId, int? minutes);
+
+  /// 공유받은 [memberIds] 중 아직 답하지 않은 가족에게 확인을 요청한다.
+  /// 이미 요청했으면 다시 알린다. 반복 일정이어도 이 회차만이다.
   Future<void> requestConfirmation(String eventId, Set<String> memberIds);
 
   /// 공유받은 일정에 내([myId])가 확인했다고, [declined]면 못 간다고 답한다.

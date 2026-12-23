@@ -82,6 +82,24 @@ class SupabaseFamilyServer implements FamilyServer {
     ),
   );
 
+  @override
+  Future<void> registerPushToken(String token) => _guard(
+    () => _client.rpc<void>('register_push_token', params: {'token': token}),
+  );
+
+  /// supabase/functions/send-notifications를 부른다.
+  @override
+  Future<bool> sendNotifications() => _guard(() async {
+    try {
+      final response = await _client.functions.invoke('send-notifications');
+      return (response.data as Map<String, dynamic>)['left'] == 0;
+    } on FunctionException catch (e) {
+      // 알림을 켜지 않은 서버다. 다시 불러도 소용없다.
+      if (e.status == 404) return true;
+      rethrow;
+    }
+  });
+
   /// supabase/functions/search-places를 부른다.
   @override
   Future<List<Place>> searchPlaces(String query) => _guard(() async {

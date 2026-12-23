@@ -76,6 +76,16 @@ class FakeFamilyServer implements FamilyServer {
       _answer('reconnect $memberId', () => 'FGHJK-34567');
 
   @override
+  Future<void> registerPushToken(String token) async =>
+      _answer('register $token', () {});
+
+  /// 끄면 보내지 못한 알림이 남는다.
+  bool notifies = true;
+
+  @override
+  Future<bool> sendNotifications() async => _answer('notify', () => notifies);
+
+  @override
   Future<List<Place>> searchPlaces(String query) async =>
       _answer('places $query', () => places);
 

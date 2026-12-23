@@ -58,6 +58,9 @@ class Events extends Table {
   /// 휴대폰에서 바꿀 때마다 1씩 는다. 보내는 사이에 또 바뀐 것을 알아본다.
   IntColumn get revision => integer().withDefault(const Constant(0))();
 
+  /// 시작 몇 분 전에 알릴지. 이 휴대폰에서만 쓴다.
+  IntColumn get reminder => integer().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -120,7 +123,7 @@ class AppDatabase extends _$AppDatabase implements EventStore {
     : super(executor ?? driftDatabase(name: 'famo'));
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -154,6 +157,7 @@ class AppDatabase extends _$AppDatabase implements EventStore {
         await m.addColumn(eventShares, eventShares.confirmDirty);
       }
       if (from < 6) await m.addColumn(eventShares, eventShares.declined);
+      if (from < 7) await m.addColumn(events, events.reminder);
     },
   );
 
@@ -180,7 +184,9 @@ class AppDatabase extends _$AppDatabase implements EventStore {
   @override
   Future<void> saveEvent(CalendarEvent event) => transaction(() async {
     final before = await _sharesOf(event.id);
-    await into(events).insertOnConflictUpdate(_companion(event));
+    await into(events).insertOnConflictUpdate(
+      _companion(event).copyWith(reminder: Value(event.reminder)),
+    );
     await _replaceShares(event.id, event.sharedWith);
     await _requestFrom(event.id, event.confirmRequested);
     await _markChanged(
@@ -193,11 +199,29 @@ class AppDatabase extends _$AppDatabase implements EventStore {
   @override
   Future<void> requestConfirmation(String eventId, Set<String> memberIds) =>
       transaction(() async {
-        await _requestFrom(eventId, memberIds);
+        await (update(eventShares)..where(
+              (s) =>
+                  s.eventId.equals(eventId) &
+                  s.memberId.isIn(memberIds) &
+                  s.confirmed.equals(false) &
+                  s.declined.equals(false),
+            ))
+            .write(
+              const EventSharesCompanion(
+                confirmRequested: Value(true),
+                confirmDirty: Value(true),
+              ),
+            );
         await _markChanged(eventId);
       });
 
-  /// 이미 요청한 사람은 건너뛴다.
+  @override
+  Future<void> setReminder(String eventId, int? minutes) =>
+      (update(events)..where((e) => e.id.equals(eventId))).write(
+        EventsCompanion(reminder: Value(minutes)),
+      );
+
+  /// 새 일정과 함께 요청한다. 이미 요청한 사람은 건너뛴다.
   Future<void> _requestFrom(String eventId, Set<String> memberIds) =>
       (update(eventShares)..where(
             (s) =>
@@ -730,6 +754,7 @@ CalendarEvent _toEvent(EventRow row, List<EventShare> shares) => CalendarEvent(
   },
   imported: row.imported || row.deviceEventId != null,
   recurring: row.occurrenceStart != null,
+  reminder: row.reminder,
 );
 
 bool _sameContent(CalendarEvent a, CalendarEvent b) =>
