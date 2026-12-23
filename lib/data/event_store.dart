@@ -1,12 +1,32 @@
 import '../models.dart';
+import 'phone_calendar.dart';
 
 /// 일정을 읽고 쓰는 곳. 화면은 어디에 저장되는지 모른다.
 abstract interface class EventStore {
   /// 지금 일정 전체를 바로 주고, 바뀔 때마다 다시 준다.
   Stream<List<CalendarEvent>> watchEvents();
 
-  /// 같은 id가 있으면 덮어쓴다.
+  /// 앱에서 만든 일정을 저장한다. 같은 id가 있으면 덮어쓴다.
   Future<void> saveEvent(CalendarEvent event);
 
+  /// 공유 대상을 바꾼다. 가져온 반복 일정이면 모든 회차에 적용한다.
+  Future<void> setShares(String eventId, Set<String> memberIds);
+
   Future<void> deleteEvent(String id);
+
+  /// 연결한 휴대폰 달력의 id(휴대폰이 준 값).
+  Future<Set<String>> connectedCalendarIds();
+
+  /// 연결한 달력을 [names](id → 이름)로 바꾼다. 빠진 달력의 일정은 지운다.
+  Future<void> setConnectedCalendars(String ownerId, Map<String, String> names);
+
+  /// [calendarIds] 달력의 [from]~[to] 일정을 [events]와 같게 맞춘다.
+  /// 이미 있던 일정의 공유 대상은 유지한다.
+  Future<void> importEvents({
+    required String ownerId,
+    required Set<String> calendarIds,
+    required List<PhoneEvent> events,
+    required DateTime from,
+    required DateTime to,
+  });
 }

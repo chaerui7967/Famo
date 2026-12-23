@@ -12,6 +12,7 @@ class HomeHeader extends StatelessWidget {
     required this.shownMemberIds,
     required this.allOn,
     required this.onMoveMonth,
+    required this.onPickMonth,
     required this.onToggleMember,
     required this.onToggleAll,
     required this.onImport,
@@ -22,6 +23,7 @@ class HomeHeader extends StatelessWidget {
   final Set<String> shownMemberIds;
   final bool allOn;
   final ValueChanged<int> onMoveMonth;
+  final VoidCallback onPickMonth;
   final ValueChanged<String> onToggleMember;
   final VoidCallback onToggleAll;
   final VoidCallback onImport;
@@ -42,29 +44,56 @@ class HomeHeader extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const SizedBox(width: 20),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          text: '${month.month}월',
-                          style: const TextStyle(
-                            fontSize: 32,
-                            height: 44 / 32,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: '  ${month.year}년',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w400,
-                                color: FamoColors.headerSubText,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Tooltip(
+                          message: '달 고르기',
+                          child: InkWell(
+                            onTap: onPickMonth,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text.rich(
+                                      TextSpan(
+                                        text: '${month.month}월',
+                                        style: const TextStyle(
+                                          fontSize: 32,
+                                          height: 44 / 32,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                        children: [
+                                          TextSpan(
+                                            text: '  ${month.year}년',
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w400,
+                                              color: FamoColors.headerSubText,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.arrow_drop_down,
+                                    size: 26,
+                                    color: Colors.white,
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     _iconButton(

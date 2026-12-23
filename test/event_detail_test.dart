@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_phone_calendar.dart';
 import 'support/memory_event_store.dart';
 
 void _size(WidgetTester tester, Size size) {
@@ -28,7 +29,11 @@ Future<void> _openEvent(
   bool family = false,
 }) async {
   await tester.pumpWidget(
-    FamoApp(store: MemoryEventStore.sample(), today: DateTime(2026, 12, 22)),
+    FamoApp(
+      store: MemoryEventStore.sample(),
+      phone: FakePhoneCalendar(),
+      today: DateTime(2026, 12, 22),
+    ),
   );
   if (family) await _tap(tester, find.text('가족 일정'));
   await _tap(tester, find.byKey(ValueKey(DateTime(2026, 12, day))));
@@ -56,7 +61,7 @@ void main() {
 
     await _tap(tester, find.text('수정'));
     expect(find.text('일정 수정'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '공연 보러 가기');
+    await tester.enterText(find.byType(TextField).first, '공연 보러 가기');
     await _tap(tester, find.widgetWithText(FilledButton, '저장'));
     // 달력 칸과 아래 목록 두 곳에 나온다.
     expect(find.text('공연 보러 가기'), findsNWidgets(2));
@@ -132,6 +137,38 @@ void main() {
     expect((sent! as Map)['text'], '가족 저녁\n2026년 12월 25일 금요일 18:00~19:00');
   });
 
+  testWidgets('장소와 메모를 적으면 상세와 보내는 글에 나온다', (tester) async {
+    _size(tester, const Size(390, 844));
+    await _openEvent(tester, 25, '18:00 · 나');
+    expect(find.byIcon(Icons.place_outlined), findsNothing);
+    await _tap(tester, find.text('수정'));
+    await tester.enterText(find.byKey(const ValueKey('input-장소')), ' 한정식집 ');
+    await tester.enterText(
+      find.byKey(const ValueKey('input-메모')),
+      '케이크 찾기\n7시까지',
+    );
+    await _tap(tester, find.widgetWithText(FilledButton, '저장'));
+    await _tap(tester, find.text('18:00 · 나 · 한정식집'));
+    expect(find.text('한정식집'), findsOneWidget);
+    expect(find.text('케이크 찾기\n7시까지'), findsOneWidget);
+  });
+
+  test('보내는 글에는 적은 것만 넣는다', () {
+    final event = CalendarEvent(
+      id: '1',
+      ownerId: 'me',
+      title: '저녁',
+      start: DateTime(2026, 12, 25, 18),
+      end: DateTime(2026, 12, 25, 19),
+    );
+    const base = '저녁\n2026년 12월 25일 금요일 18:00~19:00';
+    expect(event.shareText, base);
+    expect(
+      event.copyWith(place: '한정식집', memo: '케이크').shareText,
+      '$base\n장소: 한정식집\n케이크',
+    );
+  });
+
   testWidgets('작은 화면, 큰 글자에서도 넘치지 않는다', (tester) async {
     _size(tester, const Size(360, 640));
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
@@ -167,7 +204,7 @@ void main() {
       ),
     );
     await _tap(tester, find.text('열기'));
-    await tester.enterText(find.byType(TextField), '겨울 여행');
+    await tester.enterText(find.byType(TextField).first, '겨울 여행');
     await _tap(tester, find.byType(FilledButton));
     expect(edited!.title, '겨울 여행');
     expect(edited!.id, 'trip');

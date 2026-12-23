@@ -53,6 +53,8 @@ class EventFormSheet extends StatefulWidget {
 
 class _EventFormSheetState extends State<EventFormSheet> {
   late final _title = TextEditingController(text: widget.draft.title);
+  late final _place = TextEditingController(text: widget.draft.place);
+  late final _memo = TextEditingController(text: widget.draft.memo);
   late DateTime _date = dateOnly(widget.draft.start);
   late bool _allDay = widget.draft.allDay;
 
@@ -97,6 +99,8 @@ class _EventFormSheetState extends State<EventFormSheet> {
   @override
   void dispose() {
     _title.dispose();
+    _place.dispose();
+    _memo.dispose();
     super.dispose();
   }
 
@@ -146,6 +150,8 @@ class _EventFormSheetState extends State<EventFormSheet> {
         start: _start,
         end: _end,
         allDay: _allDay,
+        place: _place.text.trim(),
+        memo: _memo.text.trim(),
         sharedWith: Set.unmodifiable(_sharedWith),
       ),
     );
@@ -156,19 +162,7 @@ class _EventFormSheetState extends State<EventFormSheet> {
     return SheetBody(
       title: widget.isNew ? '새 일정' : '일정 수정',
       children: [
-        const SheetLabel('일정 이름'),
-        TextField(
-          controller: _title,
-          textInputAction: TextInputAction.done,
-          style: const TextStyle(fontSize: 17),
-          decoration: InputDecoration(
-            hintText: '예: 할머니 생신 식사',
-            hintStyle: const TextStyle(color: FamoColors.outsideMonth),
-            contentPadding: const EdgeInsets.all(14),
-            enabledBorder: _border(FamoColors.fieldBorder, 1),
-            focusedBorder: _border(FamoColors.primary, 2),
-          ),
-        ),
+        _TextInput(label: '일정 이름', hint: '예: 할머니 생신 식사', controller: _title),
         const SizedBox(height: 14),
         _PickerField(
           label: '날짜',
@@ -206,6 +200,15 @@ class _EventFormSheetState extends State<EventFormSheet> {
           ),
           const SizedBox(height: 14),
         ],
+        _TextInput(label: '장소', hint: '예: 한정식집 2층', controller: _place),
+        const SizedBox(height: 14),
+        _TextInput(
+          label: '메모',
+          hint: '예: 케이크 찾아가기',
+          controller: _memo,
+          multiline: true,
+        ),
+        const SizedBox(height: 14),
         if (widget.isNew) ...[
           if (widget.family.isNotEmpty) ...[
             SharePicker(
@@ -243,6 +246,48 @@ OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
   borderRadius: BorderRadius.circular(12),
   borderSide: BorderSide(color: color, width: width),
 );
+
+class _TextInput extends StatelessWidget {
+  const _TextInput({
+    required this.label,
+    required this.hint,
+    required this.controller,
+    this.multiline = false,
+  });
+
+  final String label;
+  final String hint;
+  final TextEditingController controller;
+  final bool multiline;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ExcludeSemantics(child: SheetLabel(label)),
+      Semantics(
+        label: label,
+        child: TextField(
+          key: ValueKey('input-$label'),
+          controller: controller,
+          minLines: multiline ? 2 : 1,
+          maxLines: multiline ? 5 : 1,
+          textInputAction: multiline
+              ? TextInputAction.newline
+              : TextInputAction.done,
+          style: const TextStyle(fontSize: 17),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: FamoColors.outsideMonth),
+            contentPadding: const EdgeInsets.all(14),
+            enabledBorder: _border(FamoColors.fieldBorder, 1),
+            focusedBorder: _border(FamoColors.primary, 2),
+          ),
+        ),
+      ),
+    ],
+  );
+}
 
 class _PickerField extends StatelessWidget {
   const _PickerField({

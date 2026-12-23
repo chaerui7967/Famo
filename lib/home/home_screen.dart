@@ -4,14 +4,18 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../data/calendar_sync.dart';
 import '../data/event_store.dart';
+import '../data/phone_calendar.dart';
 import '../dates.dart';
 import '../event/event_detail_sheet.dart';
 import '../event/event_form_sheet.dart';
+import '../event/import_sheet.dart';
 import '../models.dart';
 import '../theme.dart';
 import 'home_header.dart';
 import 'month_grid.dart';
+import 'month_picker.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -19,12 +23,14 @@ class HomeScreen extends StatefulWidget {
     required this.myId,
     required this.members,
     required this.store,
+    required this.phone,
     this.today,
   });
 
   final String myId;
   final List<Member> members;
   final EventStore store;
+  final PhoneCalendar phone;
 
   /// 테스트에서 날짜를 고정할 때만 넣는다.
   final DateTime? today;
@@ -38,6 +44,12 @@ class _HomeScreenState extends State<HomeScreen> {
   late Set<String> _shown = {widget.myId};
 
   late final StreamSubscription<List<CalendarEvent>> _subscription;
+  late final AppLifecycleListener _lifecycle;
+  late final _sync = CalendarSync(
+    phone: widget.phone,
+    store: widget.store,
+    myId: widget.myId,
+  );
 
   /// 아직 읽는 중이면 null.
   List<CalendarEvent>? _events;
@@ -56,10 +68,23 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _loadFailed = true);
       },
     );
+    // 앱을 열 때와 다시 앞으로 가져올 때 휴대폰 달력을 읽는다.
+    _lifecycle = AppLifecycleListener(onResume: _refreshPhone);
+    _refreshPhone();
+  }
+
+  Future<void> _refreshPhone() async {
+    try {
+      await _sync.refresh();
+    } catch (error, stack) {
+      // 사용자가 시킨 일이 아니라 조용히 넘긴다. 다음에 다시 읽는다.
+      debugPrint('휴대폰 달력 읽기 실패: $error\n$stack');
+    }
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _subscription.cancel();
     super.dispose();
   }
@@ -82,6 +107,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void _moveMonth(int delta) => setState(
     () => _selected = DateTime(_selected.year, _selected.month + delta),
   );
+
+  Future<void> _pickMonth() async {
+    final picked = await showMonthPicker(
+      context,
+      month: _selected,
+      today: _today,
+    );
+    if (picked != null && mounted) setState(() => _selected = picked);
+  }
 
   void _toggleMember(String id) => setState(() {
     _shown = _shown.contains(id) ? _shown.difference({id}) : {..._shown, id};
@@ -125,7 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
       members: widget.members,
       onChanged: (e) {
         event = e;
-        unawaited(_write(() => widget.store.saveEvent(e)));
+        unawaited(_write(() => widget.store.setShares(e.id, e.sharedWith)));
       },
     );
     if (action == null || !mounted) return;
@@ -156,8 +190,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // TODO: 가져오기 화면을 만들면 그 화면으로 연결한다.
-  void _notReady(String name) => _say('$name 화면은 아직 준비 중이에요.');
+  Future<void> _openImport() async {
+    final count = await showImportSheet(context, _sync);
+    if (count == null || !mounted) return;
+    _say(count == 0 ? '연결한 달력이 없어요' : '달력 $count개를 연결했어요');
+  }
 
   void _say(String message) {
     ScaffoldMessenger.of(context)
@@ -168,13 +205,21 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final membersById = {for (final m in widget.members) m.id: m};
+    final cells = monthCells(_selected);
     final byDay = <DateTime, List<CalendarEvent>>{};
     for (final e in visibleEvents(
       _events ?? const [],
       myId: widget.myId,
       shownMemberIds: _shown,
     )) {
-      byDay.putIfAbsent(dateOnly(e.start), () => []).add(e);
+      // 여러 날에 걸친 일정은 화면에 보이는 날마다 넣는다.
+      final start = dateOnly(e.start);
+      final last = e.lastDay;
+      for (final day in cells) {
+        if (!day.isBefore(start) && !day.isAfter(last)) {
+          byDay.putIfAbsent(day, () => []).add(e);
+        }
+      }
     }
     final agenda = byDay[_selected] ?? const <CalendarEvent>[];
     final emptyMessage = _loadFailed
@@ -207,9 +252,10 @@ class _HomeScreenState extends State<HomeScreen> {
               shownMemberIds: _shown,
               allOn: _allOn,
               onMoveMonth: _moveMonth,
+              onPickMonth: _pickMonth,
               onToggleMember: _toggleMember,
               onToggleAll: _toggleAll,
-              onImport: () => _notReady('가져오기'),
+              onImport: _openImport,
             ),
             MonthGrid(
               month: _selected,
@@ -277,6 +323,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               )
                             : _AgendaTile(
                                 event: agenda[i],
+                                day: _selected,
                                 owner: membersById[agenda[i].ownerId]!,
                                 onTap: () => _openEvent(agenda[i]),
                               ),
@@ -296,11 +343,13 @@ class _HomeScreenState extends State<HomeScreen> {
 class _AgendaTile extends StatelessWidget {
   const _AgendaTile({
     required this.event,
+    required this.day,
     required this.owner,
     required this.onTap,
   });
 
   final CalendarEvent event;
+  final DateTime day;
   final Member owner;
   final VoidCallback onTap;
 
@@ -347,7 +396,8 @@ class _AgendaTile extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${event.timeLabel} · ${owner.alias}',
+                      '${event.timeLabelOn(day)} · ${owner.alias}'
+                      '${event.place.isEmpty ? '' : ' · ${event.place}'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

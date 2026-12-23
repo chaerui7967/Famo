@@ -5,6 +5,7 @@ import 'package:famo/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_phone_calendar.dart';
 import 'support/memory_event_store.dart';
 
 final _today = DateTime(2026, 12, 22);
@@ -18,7 +19,12 @@ Future<void> _open(
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    app ?? FamoApp(store: MemoryEventStore.sample(), today: _today),
+    app ??
+        FamoApp(
+          store: MemoryEventStore.sample(),
+          phone: FakePhoneCalendar(),
+          today: _today,
+        ),
   );
   // 저장소가 첫 목록을 줄 때까지 기다린다.
   await tester.pump();
@@ -73,6 +79,24 @@ void main() {
     expect(find.textContaining('일정이 없어요'), findsOneWidget);
   });
 
+  testWidgets('달 이름을 누르면 연도와 달을 골라 이동한다', (tester) async {
+    await _open(tester);
+    await tester.tap(find.byTooltip('달 고르기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('다음 해'));
+    await tester.pump();
+    expect(find.text('2027년'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('month-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('3월 1일 월요일'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('달 고르기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('오늘로 가기'));
+    await tester.pumpAndSettle();
+    expect(find.text('12월 22일 화요일'), findsOneWidget);
+  });
+
   // 화면이 넘치면 flutter_test가 오류로 잡는다.
   testWidgets('작은 화면, 큰 글자, 10명, 6주짜리 달에서도 넘치지 않는다', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
@@ -89,6 +113,7 @@ void main() {
             for (var i = 0; i < 10; i++)
               Member(id: '$i', alias: '긴이름가족$i', colorIndex: i),
           ],
+          phone: FakePhoneCalendar(),
           store: MemoryEventStore([
             for (var i = 0; i < 10; i++)
               CalendarEvent(
@@ -106,6 +131,10 @@ void main() {
     await tester.tap(find.text('가족 일정'));
     await tester.pump();
     expect(monthCells(day).length, 42);
+    await tester.tap(find.byTooltip('달 고르기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('닫기'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('다음 달'));
     await tester.pump();
     expect(find.text('9월 1일 화요일'), findsOneWidget);

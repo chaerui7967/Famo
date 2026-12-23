@@ -4,6 +4,7 @@ import 'package:famo/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_phone_calendar.dart';
 import 'support/memory_event_store.dart';
 
 void _size(WidgetTester tester, Size size) {
@@ -15,7 +16,11 @@ void _size(WidgetTester tester, Size size) {
 Future<void> _openFromHome(WidgetTester tester) async {
   _size(tester, const Size(390, 844));
   await tester.pumpWidget(
-    FamoApp(store: MemoryEventStore.sample(), today: DateTime(2026, 12, 22)),
+    FamoApp(
+      store: MemoryEventStore.sample(),
+      phone: FakePhoneCalendar(),
+      today: DateTime(2026, 12, 22),
+    ),
   );
   await tester.tap(find.byTooltip('새 일정'));
   await tester.pumpAndSettle();
@@ -86,7 +91,7 @@ void main() {
     expect(find.text('12월 22일 화요일'), findsNWidgets(2));
     expect(find.text('아무도 고르지 않으면 나만 볼 수 있어요.'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), '  할머니 생신 식사 ');
+    await tester.enterText(find.byType(TextField).first, '  할머니 생신 식사 ');
     await _tapVisible(tester, find.widgetWithText(FilledButton, '저장'));
     expect(find.text('18:00 · 나'), findsOneWidget);
     expect(find.text('할머니 생신 식사'), findsOneWidget);
@@ -111,7 +116,11 @@ void main() {
     _size(tester, const Size(390, 844));
     final store = MemoryEventStore.sample()..failWrites = true;
     await tester.pumpWidget(
-      FamoApp(store: store, today: DateTime(2026, 12, 22)),
+      FamoApp(
+        store: store,
+        phone: FakePhoneCalendar(),
+        today: DateTime(2026, 12, 22),
+      ),
     );
     await tester.tap(find.byTooltip('새 일정'));
     await tester.pumpAndSettle();
@@ -122,7 +131,7 @@ void main() {
 
   testWidgets('닫으면 저장하지 않는다', (tester) async {
     await _openFromHome(tester);
-    await tester.enterText(find.byType(TextField), '버릴 일정');
+    await tester.enterText(find.byType(TextField).first, '버릴 일정');
     await tester.tap(find.byTooltip('닫기'));
     await tester.pumpAndSettle();
     expect(find.text('버릴 일정'), findsNothing);

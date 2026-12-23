@@ -1,0 +1,111 @@
+import 'package:drift_flutter/drift_flutter.dart';
+import 'package:famo/data/database.dart';
+import 'package:famo/data/phone_calendar.dart';
+import 'package:famo/main.dart';
+import 'package:famo/sample_data.dart';
+import 'package:famo/theme.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+/// 크롬에는 휴대폰 달력이 없어 가짜를 쓴다.
+class PreviewPhone implements PhoneCalendar {
+  var _status = PhonePermission.notAsked;
+  @override
+  Future<PhonePermission> permission() async => _status;
+  @override
+  Future<PhonePermission> requestPermission() async =>
+      _status = PhonePermission.granted;
+  @override
+  Future<void> openSettings() async {}
+  @override
+  Future<List<PhoneCalendarInfo>> calendars() async => const [
+    PhoneCalendarInfo(
+      id: '1',
+      name: '개인(가짜)',
+      account: '휴대폰에 저장된 달력',
+      color: 0xFF2F3FC4,
+    ),
+    PhoneCalendarInfo(
+      id: '2',
+      name: '회사(가짜)',
+      account: '구글 me@example.com',
+      color: 0xFF0B7068,
+    ),
+    PhoneCalendarInfo(
+      id: '3',
+      name: '생일(가짜)',
+      account: '연락처',
+      color: 0xFFB8285A,
+      suggested: false,
+    ),
+  ];
+  @override
+  Future<List<PhoneEvent>> events(DateTime from, DateTime to) async => [
+    PhoneEvent(
+      calendarId: '1',
+      eventId: 'trip',
+      title: '제주 여행',
+      start: DateTime(2026, 12, 28),
+      end: DateTime(2026, 12, 30),
+      allDay: true,
+      place: '제주',
+      memo: '렌터카 예약 확인',
+    ),
+    PhoneEvent(
+      calendarId: '1',
+      eventId: 'hair',
+      title: '미용실',
+      start: DateTime(2026, 12, 24, 15),
+      end: DateTime(2026, 12, 24, 16),
+    ),
+    for (final d in [3, 10, 17, 24, 31])
+      PhoneEvent(
+        calendarId: '2',
+        eventId: 'weekly',
+        title: '주간 보고',
+        start: DateTime(2026, 12, d, 9),
+        end: DateTime(2026, 12, d, 10),
+        recurring: true,
+      ),
+    PhoneEvent(
+      calendarId: '3',
+      eventId: 'bd',
+      title: '민수 생일',
+      start: DateTime(2026, 12, 27),
+      end: DateTime(2026, 12, 27),
+      allDay: true,
+    ),
+  ];
+}
+
+/// 앱 글꼴은 패키지 이름이 붙어 들어오므로 앱이 쓰는 이름으로 다시 등록한다.
+Future<void> _loadFonts() {
+  final loader = FontLoader(famoFont);
+  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    loader.addFont(
+      rootBundle.load('packages/famo/assets/fonts/IBMPlexSansKR-$weight.ttf'),
+    );
+  }
+  return loader.load();
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await _loadFonts();
+  runApp(
+    FamoApp(
+      phone: PreviewPhone(),
+      store: AppDatabase(
+        initialEvents: sampleEvents,
+        executor: driftDatabase(
+          name: 'famo',
+          // 두 파일은 pubspec.lock의 sqlite3, drift 버전과 같은 릴리스에서 받았다.
+          web: DriftWebOptions(
+            sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+            driftWorker: Uri.parse('drift_worker.js'),
+          ),
+        ),
+      ),
+    ),
+  );
+}

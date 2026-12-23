@@ -27,7 +27,11 @@ class CalendarEvent {
     required this.start,
     required this.end,
     this.allDay = false,
+    this.place = '',
+    this.memo = '',
     this.sharedWith = const {},
+    this.imported = false,
+    this.recurring = false,
   });
 
   final String id;
@@ -40,13 +44,35 @@ class CalendarEvent {
   /// 종일 일정이면 마지막 날(그날 포함).
   final DateTime end;
   final bool allDay;
+
+  /// 장소와 메모는 없으면 빈 문자열이다.
+  final String place;
+  final String memo;
   final Set<String> sharedWith;
+
+  /// 휴대폰 달력에서 가져온 일정. 원본이 휴대폰에 있어 앱에서 고치지 않는다.
+  final bool imported;
+
+  /// 가져온 반복 일정의 한 회차.
+  final bool recurring;
+
+  /// 달력에 표시할 마지막 날. 자정에 끝나면 그 전날까지다.
+  DateTime get lastDay => allDay || end == start
+      ? dateOnly(end)
+      : dateOnly(end.subtract(const Duration(microseconds: 1)));
+
+  /// [from] 이상 [to] 미만과 겹치는지.
+  bool overlaps(DateTime from, DateTime to) =>
+      start.isBefore(to) &&
+      DateTime(lastDay.year, lastDay.month, lastDay.day + 1).isAfter(from);
 
   CalendarEvent copyWith({
     String? title,
     DateTime? start,
     DateTime? end,
     bool? allDay,
+    String? place,
+    String? memo,
     Set<String>? sharedWith,
   }) => CalendarEvent(
     id: id,
@@ -55,10 +81,19 @@ class CalendarEvent {
     start: start ?? this.start,
     end: end ?? this.end,
     allDay: allDay ?? this.allDay,
+    place: place ?? this.place,
+    memo: memo ?? this.memo,
     sharedWith: sharedWith ?? this.sharedWith,
+    imported: imported,
+    recurring: recurring,
   );
 
-  String get timeLabel => allDay ? '하루 종일' : timeText(start);
+  /// 목록에서 [day]에 보일 시각. 여러 날에 걸치면 날마다 다르다.
+  String timeLabelOn(DateTime day) {
+    if (allDay) return '하루 종일';
+    if (day == dateOnly(start)) return timeText(start);
+    return day == dateOnly(end) ? '~${timeText(end)}' : '하루 종일';
+  }
 
   /// 예: 12월 25일 금요일 18:00~19:00
   String get periodLabel {
@@ -76,7 +111,12 @@ class CalendarEvent {
   }
 
   /// 카카오톡 등으로 보낼 글.
-  String get shareText => '$title\n${start.year}년 $periodLabel';
+  String get shareText => [
+    title,
+    '${start.year}년 $periodLabel',
+    if (place.isNotEmpty) '장소: $place',
+    if (memo.isNotEmpty) memo,
+  ].join('\n');
 }
 
 /// [ids]에 든 사람의 별칭을 가족 순서대로 잇는다. 없으면 빈 문자열이다.

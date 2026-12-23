@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:famo/data/event_store.dart';
+import 'package:famo/data/phone_calendar.dart';
 import 'package:famo/models.dart';
 import 'package:famo/sample_data.dart';
 
-/// 화면 테스트용 저장소.
+/// 화면 테스트용 저장소. 가져오기의 자세한 규칙은 database_test에서 본다.
 class MemoryEventStore implements EventStore {
   MemoryEventStore(List<CalendarEvent> events)
     : _events = {for (final e in events) e.id: e};
@@ -12,9 +13,16 @@ class MemoryEventStore implements EventStore {
 
   final Map<String, CalendarEvent> _events;
   final _changes = StreamController<void>.broadcast();
+  Set<String> connected = {};
 
   /// 켜면 쓰기가 모두 실패한다.
   bool failWrites = false;
+
+  void _change(void Function() action) {
+    if (failWrites) throw StateError('쓰기 실패');
+    action();
+    _changes.add(null);
+  }
 
   @override
   Stream<List<CalendarEvent>> watchEvents() async* {
@@ -23,16 +31,53 @@ class MemoryEventStore implements EventStore {
   }
 
   @override
-  Future<void> saveEvent(CalendarEvent event) async {
-    if (failWrites) throw StateError('쓰기 실패');
-    _events[event.id] = event;
-    _changes.add(null);
-  }
+  Future<void> saveEvent(CalendarEvent event) async =>
+      _change(() => _events[event.id] = event);
 
   @override
-  Future<void> deleteEvent(String id) async {
-    if (failWrites) throw StateError('쓰기 실패');
-    _events.remove(id);
-    _changes.add(null);
-  }
+  Future<void> setShares(String eventId, Set<String> memberIds) async =>
+      _change(
+        () => _events[eventId] = _events[eventId]!.copyWith(
+          sharedWith: memberIds,
+        ),
+      );
+
+  @override
+  Future<void> deleteEvent(String id) async =>
+      _change(() => _events.remove(id));
+
+  @override
+  Future<Set<String>> connectedCalendarIds() async => connected;
+
+  @override
+  Future<void> setConnectedCalendars(
+    String ownerId,
+    Map<String, String> names,
+  ) async => _change(() => connected = names.keys.toSet());
+
+  @override
+  Future<void> importEvents({
+    required String ownerId,
+    required Set<String> calendarIds,
+    required List<PhoneEvent> events,
+    required DateTime from,
+    required DateTime to,
+  }) async => _change(() {
+    _events.removeWhere((_, e) => e.imported);
+    for (final e in events) {
+      final id = '${e.calendarId}/${e.eventId}/${e.start}';
+      _events[id] = CalendarEvent(
+        id: id,
+        ownerId: ownerId,
+        title: e.title,
+        start: e.start,
+        end: e.end,
+        allDay: e.allDay,
+        place: e.place,
+        memo: e.memo,
+        imported: true,
+        recurring: e.recurring,
+      );
+    }
+  });
 }

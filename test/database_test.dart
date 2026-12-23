@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:famo/data/database.dart';
+import 'package:famo/data/phone_calendar.dart';
 import 'package:famo/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -117,5 +118,145 @@ void main() {
     await second.close();
     expect(events.keys, {'sample-2', 'mine'});
     expect(events['mine']!.sharedWith, {'mom'});
+  });
+
+  test('장소와 메모도 남는다', () async {
+    await db.saveEvent(_event('a').copyWith(place: '병원', memo: '보험증'));
+    final e = (await read()).single;
+    expect((e.place, e.memo), ('병원', '보험증'));
+  });
+
+  test('이전 버전 저장 파일을 열어도 일정이 남는다', () async {
+    final old = AppDatabase(
+      executor: NativeDatabase.memory(
+        setup: (raw) => raw.execute('''
+          CREATE TABLE events (id TEXT NOT NULL PRIMARY KEY, owner_id TEXT NOT NULL,
+            title TEXT NOT NULL, all_day INTEGER NOT NULL, start_at INTEGER, end_at INTEGER,
+            start_date TEXT, end_date TEXT, updated_at INTEGER NOT NULL, deleted_at INTEGER);
+          CREATE TABLE event_shares (event_id TEXT NOT NULL, member_id TEXT NOT NULL,
+            PRIMARY KEY (event_id, member_id));
+          INSERT INTO events VALUES ('old', 'me', '옛 일정', 1, NULL, NULL,
+            '2026-12-22', '2026-12-22', 0, NULL);
+          INSERT INTO event_shares VALUES ('old', 'mom');
+          PRAGMA user_version = 1;
+        '''),
+      ),
+    );
+    addTearDown(old.close);
+    final e = (await old.watchEvents().first).single;
+    expect((e.title, e.place, e.imported), ('옛 일정', '', false));
+    expect(e.sharedWith, {'mom'});
+    await old.setConnectedCalendars('me', {'1': '개인'});
+    expect(await old.connectedCalendarIds(), {'1'});
+  });
+
+  group('휴대폰 달력', () {
+    final from = DateTime(2026, 9, 22);
+    final to = DateTime(2027, 12, 22);
+    PhoneEvent phone(
+      String id,
+      DateTime start, {
+      String calendar = '1',
+      String title = '회의',
+      bool recurring = false,
+    }) => PhoneEvent(
+      calendarId: calendar,
+      eventId: id,
+      title: title,
+      start: start,
+      end: start.add(const Duration(hours: 1)),
+      recurring: recurring,
+    );
+    Future<void> import(
+      List<PhoneEvent> events, {
+      Set<String> ids = const {'1'},
+    }) => db.importEvents(
+      ownerId: 'me',
+      calendarIds: ids,
+      events: events,
+      from: from,
+      to: to,
+    );
+    // 저장소가 버리는 밀리초까지 넣어 본다.
+    final day1 = DateTime(2026, 12, 7, 10, 0, 0, 123);
+    final day2 = DateTime(2026, 12, 14, 10, 0, 0, 123);
+    final day3 = DateTime(2026, 12, 21, 10, 0, 0, 123);
+
+    setUp(() => db.setConnectedCalendars('me', {'1': '개인', '2': '회사'}));
+
+    test('여러 번 가져와도 중복되지 않고 나만 보기로 시작한다', () async {
+      final events = [
+        phone('a', day1),
+        phone('w', day1, recurring: true),
+        phone('w', day2, recurring: true),
+      ];
+      await import(events);
+      final first = await read();
+      await import(events);
+      final second = await read();
+      expect(second.length, 3);
+      expect(second.map((e) => e.id).toSet(), first.map((e) => e.id).toSet());
+      expect(second.every((e) => e.imported && e.sharedWith.isEmpty), isTrue);
+    });
+
+    test('휴대폰에서 옮기면 같은 일정이 바뀌고 공유는 유지된다', () async {
+      await import([phone('a', day1)]);
+      final id = (await read()).single.id;
+      await db.setShares(id, {'mom'});
+      await import([phone('a', day3, title: '옮긴 회의')]);
+      final e = (await read()).single;
+      expect((e.id, e.title, e.start.day), (id, '옮긴 회의', 21));
+      expect(e.sharedWith, {'mom'});
+    });
+
+    test('반복 일정의 공유는 모든 회차와 새 회차에 적용된다', () async {
+      final weekly = [
+        phone('w', day1, recurring: true),
+        phone('w', day2, recurring: true),
+      ];
+      await import([...weekly, phone('a', day1)]);
+      final one = (await read()).firstWhere((e) => e.recurring);
+      await db.setShares(one.id, {'dad'});
+      await import([
+        ...weekly,
+        phone('w', day3, recurring: true),
+        phone('a', day1),
+      ]);
+      final events = await read();
+      expect(events.where((e) => e.recurring).length, 3);
+      for (final e in events) {
+        expect(e.sharedWith, e.recurring ? {'dad'} : isEmpty);
+      }
+    });
+
+    test('휴대폰에서 지운 것만 사라지고, 기간 밖과 앱 일정은 남는다', () async {
+      await db.saveEvent(_event('mine'));
+      await import([
+        phone('a', day1),
+        phone('b', day2),
+        phone('old', DateTime(2026, 9, 1)),
+      ]);
+      await import([phone('b', day2)]);
+      expect(
+        (await read()).map((e) => (e.id == 'mine', e.start.month, e.start.day)),
+        unorderedEquals([(true, 12, 22), (false, 12, 14), (false, 9, 1)]),
+      );
+    });
+
+    test('연결을 풀면 그 달력 일정과 공유가 지워지고, 다시 연결하면 나만 보기다', () async {
+      final events = [phone('a', day1), phone('b', day2, calendar: '2')];
+      await import(events, ids: {'1', '2'});
+      for (final e in await read()) {
+        await db.setShares(e.id, {'mom'});
+      }
+      await db.setConnectedCalendars('me', {'2': '회사'});
+      expect((await read()).single.start.day, 14);
+      expect(await db.select(db.eventShares).get(), hasLength(1));
+
+      await db.setConnectedCalendars('me', {'1': '개인', '2': '회사'});
+      await import(events, ids: {'1', '2'});
+      final back = (await read()).firstWhere((e) => e.start.day == 7);
+      expect(back.sharedWith, isEmpty);
+    });
   });
 }

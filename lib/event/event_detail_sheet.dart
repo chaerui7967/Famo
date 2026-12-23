@@ -88,7 +88,7 @@ class _EventDetailSheetState extends State<EventDetailSheet> {
   Widget build(BuildContext context) {
     final owner = widget.members.firstWhere((m) => m.id == _event.ownerId);
     // 삭제와 공유 대상 변경은 만든 사람만 한다(HANDOFF 3번).
-    // TODO: 가족이 휴대폰 달력에서 가져온 일정은 수정도 막는다.
+    // 휴대폰 달력에서 가져온 일정은 원본과 어긋나지 않게 아무도 고치지 않는다.
     final mine = _event.ownerId == widget.myId;
     final family = widget.members.where((m) => m.id != widget.myId).toList();
 
@@ -124,17 +124,39 @@ class _EventDetailSheetState extends State<EventDetailSheet> {
           ),
         ),
         const SizedBox(height: 16),
+        if (_event.place.isNotEmpty) ...[
+          _Info(Icons.place_outlined, '장소', _event.place),
+          const SizedBox(height: 12),
+        ],
+        if (_event.memo.isNotEmpty) ...[
+          _Info(Icons.notes, '메모', _event.memo),
+          const SizedBox(height: 16),
+        ],
         if (mine && family.isNotEmpty) ...[
           SharePicker(
             family: family,
             selected: _event.sharedWith,
             onToggle: _toggleShare,
           ),
+          if (_event.recurring) ...[
+            const SizedBox(height: 4),
+            const Text(
+              '반복 일정이라 모든 회차에 함께 적용돼요.',
+              style: TextStyle(fontSize: 13, color: FamoColors.subText),
+            ),
+          ],
           const SizedBox(height: 16),
+        ],
+        if (_event.imported && mine) ...[
+          const Text(
+            '휴대폰 달력에서 가져온 일정이에요. 수정과 삭제는 휴대폰 달력에서 해 주세요.',
+            style: TextStyle(fontSize: 13, color: FamoColors.subText),
+          ),
+          const SizedBox(height: 12),
         ],
         Row(
           children: [
-            if (mine) ...[
+            if (mine && !_event.imported) ...[
               Expanded(
                 child: OutlinedButton(
                   onPressed: _confirmDelete,
@@ -151,18 +173,20 @@ class _EventDetailSheetState extends State<EventDetailSheet> {
               ),
               const SizedBox(width: 8),
             ],
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.pop(context, EventAction.edit),
-                style: sheetButtonStyle.copyWith(
-                  side: const WidgetStatePropertyAll(
-                    BorderSide(color: FamoColors.primary),
+            if (!_event.imported) ...[
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(context, EventAction.edit),
+                  style: sheetButtonStyle.copyWith(
+                    side: const WidgetStatePropertyAll(
+                      BorderSide(color: FamoColors.primary),
+                    ),
                   ),
+                  child: const Text('수정'),
                 ),
-                child: const Text('수정'),
               ),
-            ),
-            const SizedBox(width: 8),
+              const SizedBox(width: 8),
+            ],
             Expanded(
               flex: 2,
               child: FilledButton(
@@ -176,4 +200,27 @@ class _EventDetailSheetState extends State<EventDetailSheet> {
       ],
     );
   }
+}
+
+class _Info extends StatelessWidget {
+  const _Info(this.icon, this.label, this.text);
+
+  final IconData icon;
+  final String label;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, size: 22, color: FamoColors.subText, semanticLabel: label),
+      const SizedBox(width: 10),
+      Expanded(
+        child: SelectableText(
+          text,
+          style: const TextStyle(fontSize: 16, height: 22 / 16),
+        ),
+      ),
+    ],
+  );
 }
